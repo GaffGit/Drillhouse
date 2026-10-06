@@ -4,7 +4,7 @@ import type { Grade } from "@/poker/grading";
 import type { AnswerRecord } from "@/poker/session";
 import { migrate, openDb } from "./db";
 import {
-  allAnswers, countAnswers, createSession, getAnswers, getSession, listSessions, recentMistakes, recordAnswer,
+  allAnswers, completeHand, countAnswers, createSession, getAnswers, getSession, listSessions, recentMistakes, recordAnswer,
 } from "./repo";
 
 const strat = { fold: { freq: 0, ev: 0 }, "raise_2.5": { freq: 1, ev: 1.2 } };
@@ -23,7 +23,7 @@ describe("db", () => {
   it("migrations are idempotent", () => {
     migrate(db);
     migrate(db);
-    expect((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version).toBe(1);
+    expect((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version).toBe(2);
   });
 
   it("creates and reads a session", () => {
@@ -85,6 +85,22 @@ describe("db", () => {
     expect(allAnswers(db).map((x) => x.handClass)).toEqual(["KQs", "AA", "72o"]);
     expect(recentMistakes(db).map((x) => x.handClass)).toEqual(["72o", "KQs"]);
     expect(recentMistakes(db, 1)).toHaveLength(1);
+  });
+
+  it("postflop sessions count hands, not answers, and keep answer detail", () => {
+    const id = createSession(db, "game=postflop", 2);
+    const detail = {
+      potType: "srp_BTN_vs_BB", flop: "As7h4d", board: ["As", "7h", "4d"], path: "x", street: "flop" as const,
+      labels: { x: "Check", b36: "Bet 1.8 (33%)" }, situation: "after check", heroPosition: "BTN",
+    };
+    for (let i = 0; i < 3; i++) recordAnswer(db, id, { ...rec("mistake", 0.4), detail }, strat, { perHand: false });
+    expect(getSession(db, id)!.endedAt).toBeNull();
+    expect(completeHand(db, id)).toEqual({ handsDone: 1, done: false });
+    expect(completeHand(db, id)).toEqual({ handsDone: 2, done: true });
+    expect(getSession(db, id)!.endedAt).not.toBeNull();
+    expect(() => recordAnswer(db, id, rec("correct", 0), strat, { perHand: false })).toThrow(/complete/);
+    expect(getAnswers(db, id)[0]!.detail).toEqual(detail);
+    expect(getAnswers(db, id)).toHaveLength(3);
   });
 
   it("deleting a session cascades to its answers", () => {

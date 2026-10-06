@@ -1,6 +1,8 @@
 import type { DrillSettings } from "@/poker/drillSettings";
 import { POSITIONS } from "@/poker/positions";
-import { SPOT_TYPES, SPOT_TYPE_LABELS, type SpotDef } from "@/poker/tree";
+import { POT_TYPES } from "@/poker/postflop";
+import { isPostflopSpotId, postflopSpotTitle } from "@/poker/postflopHand";
+import { SPOT_TYPES, SPOT_TYPE_LABELS, getSpot, type SpotDef } from "@/poker/tree";
 import { fmtBb } from "./format";
 
 /** One-line description of the action so far, from hero's point of view. */
@@ -16,8 +18,20 @@ export function describeSpot(spot: SpotDef): string {
   }
 }
 
+/** Title for any stats spot id, preflop ("CO vs BTN 3-bet") or postflop ("BTN vs BB · flop · ..."). */
+export function anySpotTitle(spotId: string): string {
+  return isPostflopSpotId(spotId) ? postflopSpotTitle(spotId) : spotTitle(getSpot(spotId));
+}
+
 /** "BTN, CO · RFI, vs Open · 25 hands"; "All positions" / "All scenarios" when nothing is filtered. */
 export function describeSettings(s: DrillSettings): string {
+  if (s.game === "postflop") {
+    const pots = s.potTypes.length === POT_TYPES.length
+      ? "All pot types"
+      : s.potTypes.map((id) => { const p = POT_TYPES.find((x) => x.id === id)!; return `${p.raiser} vs ${p.caller}`; }).join(", ");
+    const side = { random: "either side", raiser: "as raiser", caller: "as caller" }[s.heroSide];
+    return `Postflop · ${pots} · ${side} · ${s.handCount} hands`;
+  }
   const pos = s.positions.length === POSITIONS.length ? "All positions" : s.positions.join(", ");
   const types = s.spotTypes.length === SPOT_TYPES.length
     ? "All scenarios"

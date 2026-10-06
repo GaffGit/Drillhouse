@@ -4,7 +4,7 @@ import { actionLabel, getSpot } from "@/poker/tree";
 import { fmtBb } from "./format";
 import { PlayingCard } from "./PlayingCard";
 import { GRADE_STYLE } from "./ResultPanel";
-import { spotTitle } from "./spotText";
+import { anySpotTitle } from "./spotText";
 
 export function SectionTitle({ children }: { children: React.ReactNode }) {
   return <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">{children}</h2>;
@@ -22,10 +22,10 @@ function Stat({ label, value }: { label: string; value: string }) {
 export function StatTiles({ summary }: { summary: SessionSummary }) {
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      <Stat label="Hands" value={String(summary.hands)} />
+      <Stat label="Decisions" value={String(summary.hands)} />
       <Stat label="Correct" value={`${Math.round(summary.accuracy * 100)}%`} />
       <Stat label="EV lost" value={`${fmtBb(summary.totalEvLoss)}bb`} />
-      <Stat label="Per hand" value={`${fmtBb(summary.avgEvLoss, 3)}bb`} />
+      <Stat label="Per decision" value={`${fmtBb(summary.avgEvLoss, 3)}bb`} />
     </div>
   );
 }
@@ -69,16 +69,16 @@ export function WeakSpots({ spots, limit, title = "Weakest spots" }: { spots: Sp
           <thead className="text-left text-xs text-muted">
             <tr>
               <th className="pb-1 font-medium">Spot</th>
-              <th className="pb-1 text-right font-medium">Hands</th>
+              <th className="pb-1 text-right font-medium">Decisions</th>
               <th className="pb-1 text-right font-medium">Correct</th>
               <th className="pb-1 text-right font-medium">EV lost</th>
-              <th className="pb-1 text-right font-medium">Per hand</th>
+              <th className="pb-1 text-right font-medium">Per decision</th>
             </tr>
           </thead>
           <tbody>
             {weak.map((s) => (
               <tr key={s.spotId} className="border-t border-line">
-                <td className="py-1.5">{spotTitle(getSpot(s.spotId))}</td>
+                <td className="py-1.5">{anySpotTitle(s.spotId)}</td>
                 <td className="py-1.5 text-right font-mono">{s.hands}</td>
                 <td className="py-1.5 text-right font-mono">{Math.round((s.correct / s.hands) * 100)}%</td>
                 <td className="py-1.5 text-right font-mono">{fmtBb(s.evLoss)}bb</td>
@@ -97,9 +97,11 @@ export function MistakeList({ mistakes }: { mistakes: AnswerRecord[] }) {
   return (
     <ul className="space-y-2">
       {mistakes.map((m, i) => {
-        const spot = getSpot(m.spotId);
-        // Old answers can reference sizes the tree no longer has: show the raw id then.
+        // Postflop answers carry their own labels; old preflop answers can reference sizes the
+        // tree no longer has, so fall back to the raw id.
         const label = (id: string) => {
+          if (m.detail) return m.detail.labels[id] ?? id;
+          const spot = getSpot(m.spotId);
           const a = spot.actions.find((x) => x.id === id);
           return a ? actionLabel(a, spot) : id;
         };
@@ -111,7 +113,10 @@ export function MistakeList({ mistakes }: { mistakes: AnswerRecord[] }) {
               <PlayingCard card={m.cards[1]} size="sm" />
             </div>
             <div className="min-w-40 flex-1">
-              <div className="text-sm font-medium">{spotTitle(spot)}</div>
+              <div className="text-sm font-medium">{anySpotTitle(m.spotId)}</div>
+              {m.detail && (
+                <div className="mt-0.5 font-mono text-xs text-muted">Board {m.detail.board.join(" ")}</div>
+              )}
               <div className="text-xs text-muted">
                 You: <span className="text-text">{label(m.actionId)}</span> · Best:{" "}
                 <span className="text-text">{label(m.bestActionId)}</span>

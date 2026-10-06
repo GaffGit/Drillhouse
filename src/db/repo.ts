@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Card } from "@/poker/cards";
 import type { Grade } from "@/poker/grading";
 import type { HandClass } from "@/poker/handClass";
-import type { AnswerRecord } from "@/poker/session";
+import type { AnswerRecord, PostflopAnswerDetail } from "@/poker/session";
 import type { HandStrategy } from "@/poker/solution";
 
 /** A pre-chosen hand for replay sessions. */
@@ -18,6 +18,8 @@ export interface SessionRow {
   endedAt: string | null;
   settings: string;
   handCount: number;
+  /** Postflop sessions: hands finished so far (preflop sessions count answers instead). */
+  handsDone: number;
   reviewQueue: QueuedHand[] | null;
 }
 
@@ -45,6 +47,7 @@ function toSession(r: Record<string, unknown>): SessionRow {
     endedAt: r.ended_at == null ? null : String(r.ended_at),
     settings: String(r.settings),
     handCount: Number(r.hand_count),
+    handsDone: Number(r.hands_done ?? 0),
     reviewQueue: r.review_queue == null ? null : (JSON.parse(String(r.review_queue)) as QueuedHand[]),
   };
 }
@@ -62,6 +65,7 @@ function toAnswer(r: Record<string, unknown>): StoredAnswer {
     evLoss: Number(r.ev_loss),
     strategy: JSON.parse(String(r.gto_json)) as HandStrategy,
     answeredAt: String(r.answered_at),
+    ...(r.detail == null ? {} : { detail: JSON.parse(String(r.detail)) as PostflopAnswerDetail }),
   };
 }
 
@@ -93,29 +97,34 @@ export function countAnswers(db: DatabaseSync, sessionId: number): number {
 }
 
 /**
- * Store one answer. Refuses answers past the session's hand count, and closes the
- * session (sets ended_at) on its last hand. Returns the number of answers so far.
+ * Store one answer. Preflop (one answer per hand): refuses answers past the session's hand
+ * count and closes the session on its last hand. Postflop (`perHand: false`): hands are
+ * counted by `completeHand` instead. Returns the number of answers so far.
  */
 export function recordAnswer(
   db: DatabaseSync,
   sessionId: number,
   a: AnswerRecord,
   strategy: HandStrategy,
+  opts: { perHand?: boolean } = {},
 ): number {
+  const perHand = opts.perHand ?? true;
   db.exec("BEGIN IMMEDIATE");
   try {
     const session = getSession(db, sessionId);
     if (!session) throw new Error(`No session ${sessionId}`);
     const before = countAnswers(db, sessionId);
-    if (before >= session.handCount) throw new Error(`Session ${sessionId} is already complete`);
+    if (session.endedAt || (perHand && before >= session.handCount)) {
+      throw new Error(`Session ${sessionId} is already complete`);
+    }
     const ts = now();
     db.prepare(
       `INSERT INTO answers (session_id, spot_id, hand_class, cards, action_id, best_action_id,
-         grade, ev_loss, gto_json, answered_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         grade, ev_loss, gto_json, answered_at, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(sessionId, a.spotId, a.handClass, a.cards.join(""), a.actionId, a.bestActionId,
-      a.grade, a.evLoss, JSON.stringify(strategy), ts);
+      a.grade, a.evLoss, JSON.stringify(strategy), ts, a.detail ? JSON.stringify(a.detail) : null);
     const after = before + 1;
-    if (after === session.handCount) {
+    if (perHand && after === session.handCount) {
       db.prepare("UPDATE sessions SET ended_at = ? WHERE id = ?").run(ts, sessionId);
     }
     db.exec("COMMIT");
@@ -124,6 +133,17 @@ export function recordAnswer(
     db.exec("ROLLBACK");
     throw e;
   }
+}
+
+/** Postflop: count a finished hand; closes the session after its last hand. */
+export function completeHand(db: DatabaseSync, sessionId: number): { handsDone: number; done: boolean } {
+  const session = getSession(db, sessionId);
+  if (!session) throw new Error(`No session ${sessionId}`);
+  if (session.endedAt) return { handsDone: session.handsDone, done: true };
+  const handsDone = session.handsDone + 1;
+  const done = handsDone >= session.handCount;
+  db.prepare("UPDATE sessions SET hands_done = ?, ended_at = ? WHERE id = ?").run(handsDone, done ? now() : null, sessionId);
+  return { handsDone, done };
 }
 
 /** Sessions newest first, with answer aggregates. Sessions with no answers are left out. */

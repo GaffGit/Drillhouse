@@ -14,6 +14,7 @@ import {
   countAnswers, createSession, getAnswers, getSession, recentMistakes, recordAnswer, type QueuedHand,
 } from "@/db/repo";
 import { getSolution, getSolutions } from "@/solutions/load";
+import { getPostflopDb, listFlops } from "@/solutions/postflopStore";
 
 export interface DealtHand {
   spot: SpotDef;
@@ -35,18 +36,26 @@ const REVIEW_SETTINGS = "review";
 /** Create a session from a settings query string and go to it. */
 export async function startSession(settingsQuery: string): Promise<void> {
   const settings = settingsFromParams(new URLSearchParams(settingsQuery));
-  if (!matchingSpots(settings).length) throw new Error("No spots match these settings");
+  if (settings.game === "postflop") {
+    if (!settings.potTypes.some((p) => { const db = getPostflopDb(p); return db && listFlops(db).length > 0; })) {
+      throw new Error("No postflop solutions imported for these pot types yet");
+    }
+  } else if (!matchingSpots(settings).length) throw new Error("No spots match these settings");
   const id = createSession(getDb(), settingsToParams(settings).toString(), settings.handCount);
   redirect(`/drill/${id}`);
 }
 
-/** Start a session that re-deals earlier mistakes: one session's, or the most recent overall. */
+/**
+ * Start a session that re-deals earlier preflop mistakes: one session's, or the most recent
+ * overall. Postflop decisions depend on the whole hand before them, so they are not replayed.
+ */
 export async function startReview(source: number | "recent"): Promise<void> {
   const db = getDb();
-  const mistakes =
+  const mistakes = (
     source === "recent"
-      ? recentMistakes(db, 20).reverse()
-      : getAnswers(db, source).filter((a) => a.grade !== "correct");
+      ? recentMistakes(db, 50).reverse()
+      : getAnswers(db, source).filter((a) => a.grade !== "correct")
+  ).filter((a) => !a.detail).slice(-20);
   if (!mistakes.length) throw new Error("No mistakes to review");
   const queue: QueuedHand[] = mistakes.map((m) => ({ spotId: m.spotId, handClass: m.handClass, cards: m.cards }));
   const id = createSession(db, REVIEW_SETTINGS, queue.length, queue);

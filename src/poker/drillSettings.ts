@@ -1,20 +1,39 @@
 import { POSITIONS, isPosition, type Position } from "./positions";
+import { POT_TYPES } from "./postflop";
 import type { SamplingMode } from "./sampling";
 import { ALL_SPOTS, SPOT_TYPES, type SpotDef, type SpotType } from "./tree";
 
 export const HAND_COUNTS = [10, 25, 50, 100] as const;
 
+export const GAMES = ["preflop", "postflop"] as const;
+export type Game = (typeof GAMES)[number];
+
+export const HERO_SIDES = ["random", "raiser", "caller"] as const;
+export type HeroSide = (typeof HERO_SIDES)[number];
+
+const POT_TYPE_IDS = POT_TYPES.map((p) => p.id);
+
 export interface DrillSettings {
-  /** Hero positions to drill. */
+  game: Game;
+  /** Preflop: hero positions to drill. */
   positions: Position[];
+  /** Preflop: scenario types. */
   spotTypes: SpotType[];
+  /** Postflop: pot types (ids from POT_TYPES). */
+  potTypes: string[];
+  /** Postflop: play as the preflop raiser, the caller, or either at random. */
+  heroSide: HeroSide;
   handCount: number;
+  /** Preflop: weighted toward close spots, or natural frequency. */
   mode: SamplingMode;
 }
 
 export const DEFAULT_SETTINGS: DrillSettings = {
+  game: "preflop",
   positions: [...POSITIONS],
   spotTypes: [...SPOT_TYPES],
+  potTypes: [...POT_TYPE_IDS],
+  heroSide: "random",
   handCount: 25,
   mode: "weighted",
 };
@@ -29,6 +48,9 @@ export function matchingSpots(s: DrillSettings, spots: readonly SpotDef[] = ALL_
 }
 
 const isSpotType = (x: string): x is SpotType => (SPOT_TYPES as readonly string[]).includes(x);
+const isPotType = (x: string): x is string => POT_TYPE_IDS.includes(x);
+const oneOf = <T extends string>(all: readonly T[], x: string | null, fallback: T): T =>
+  (all as readonly string[]).includes(x ?? "") ? (x as T) : fallback;
 
 /** Keeps canonical order and drops duplicates. */
 function pickList<T extends string>(raw: string | null, all: readonly T[], guard: (x: string) => x is T): T[] | undefined {
@@ -45,8 +67,11 @@ export function settingsFromParams(params: ParamSource): DrillSettings {
   const n = Number(params.get("n"));
   const mode = params.get("mode");
   return {
+    game: oneOf(GAMES, params.get("game"), DEFAULT_SETTINGS.game),
     positions: pickList(params.get("pos"), POSITIONS, isPosition) ?? DEFAULT_SETTINGS.positions,
     spotTypes: pickList(params.get("types"), SPOT_TYPES, isSpotType) ?? DEFAULT_SETTINGS.spotTypes,
+    potTypes: pickList(params.get("pots"), POT_TYPE_IDS, isPotType) ?? DEFAULT_SETTINGS.potTypes,
+    heroSide: oneOf(HERO_SIDES, params.get("side"), DEFAULT_SETTINGS.heroSide),
     handCount: (HAND_COUNTS as readonly number[]).includes(n) ? n : DEFAULT_SETTINGS.handCount,
     mode: mode === "uniform" || mode === "weighted" ? mode : DEFAULT_SETTINGS.mode,
   };
@@ -54,8 +79,11 @@ export function settingsFromParams(params: ParamSource): DrillSettings {
 
 export function settingsToParams(s: DrillSettings): URLSearchParams {
   return new URLSearchParams({
+    game: s.game,
     pos: s.positions.join(","),
     types: s.spotTypes.join(","),
+    pots: s.potTypes.join(","),
+    side: s.heroSide,
     n: String(s.handCount),
     mode: s.mode,
   });

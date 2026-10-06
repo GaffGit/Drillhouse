@@ -38,6 +38,12 @@ const MIGRATIONS: string[] = [
   CREATE INDEX answers_session ON answers(session_id);
   CREATE INDEX answers_spot ON answers(spot_id);
   `,
+  // v2: postflop. A postflop hand has several graded decisions, so its sessions count finished
+  // hands; answers keep the hand context (board, line, labels) as JSON.
+  `
+  ALTER TABLE sessions ADD COLUMN hands_done INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE answers ADD COLUMN detail TEXT;
+  `,
 ];
 
 export function migrate(db: DatabaseSync): void {

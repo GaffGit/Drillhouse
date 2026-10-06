@@ -3,8 +3,11 @@ import { connection } from "next/server";
 import { getDb } from "@/db/db";
 import { getAnswers, getSession } from "@/db/repo";
 import { sessionLabel } from "@/components/sessionLabel";
+import { settingsFromParams } from "@/poker/drillSettings";
 import { dealHand } from "../actions";
 import { DrillClient } from "../DrillClient";
+import { currentPostflopHand } from "../postflopActions";
+import { PostflopDrillClient } from "../PostflopDrillClient";
 
 export const metadata = { title: "Drill · Drillhouse" };
 
@@ -19,6 +22,13 @@ export default async function DrillSessionPage({ params }: { params: Promise<{ i
   const answers = getAnswers(db, id).map(({ spotId, handClass, cards, actionId, bestActionId, grade, evLoss }) => ({
     spotId, handClass, cards, actionId, bestActionId, grade, evLoss,
   }));
+
+  if (!session.reviewQueue && settingsFromParams(new URLSearchParams(session.settings)).game === "postflop") {
+    if (session.endedAt) redirect(`/session/${id}`);
+    const view = await currentPostflopHand(id);
+    return <PostflopDrillClient label={sessionLabel(session)} initialAnswers={answers} initial={view} />;
+  }
+
   if (answers.length >= session.handCount) redirect(`/session/${id}`);
 
   const first = await dealHand(id);

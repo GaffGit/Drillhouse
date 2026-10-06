@@ -3,8 +3,10 @@
 import { useEffect, useState, useTransition } from "react";
 import { startSession } from "@/app/drill/actions";
 import {
-  DEFAULT_SETTINGS, HAND_COUNTS, matchingSpots, settingsFromParams, settingsToParams, type DrillSettings,
+  DEFAULT_SETTINGS, HAND_COUNTS, matchingSpots, settingsFromParams, settingsToParams, type DrillSettings, type Game,
+  type HeroSide,
 } from "@/poker/drillSettings";
+import { POT_TYPES } from "@/poker/postflop";
 import { POSITIONS } from "@/poker/positions";
 import type { SamplingMode } from "@/poker/sampling";
 import { SPOT_TYPES, SPOT_TYPE_LABELS } from "@/poker/tree";
@@ -46,7 +48,11 @@ function Field({ label, children, extra }: { label: string; children: React.Reac
 }
 
 /** `initial` comes from the URL (e.g. "Change settings"); otherwise the last-used settings are restored. */
-export function SettingsForm({ initial }: { initial: DrillSettings | null }) {
+export function SettingsForm({ initial, postflopFlops }: {
+  initial: DrillSettings | null;
+  /** Imported flops per postflop pot type id (0 = not solved yet). */
+  postflopFlops: Record<string, number>;
+}) {
   const [s, setS] = useState<DrillSettings>(initial ?? DEFAULT_SETTINGS);
   const [starting, startTransition] = useTransition();
 
@@ -60,7 +66,9 @@ export function SettingsForm({ initial }: { initial: DrillSettings | null }) {
     }
   }, [initial]);
 
-  const spotCount = matchingSpots(s).length;
+  const postflop = s.game === "postflop";
+  const readyPots = s.potTypes.filter((p) => (postflopFlops[p] ?? 0) > 0);
+  const spotCount = postflop ? readyPots.length : matchingSpots(s).length;
 
   function start() {
     const query = settingsToParams(s).toString();
@@ -87,6 +95,43 @@ export function SettingsForm({ initial }: { initial: DrillSettings | null }) {
         if (spotCount) start();
       }}
     >
+      <Field label="Street">
+        {(["preflop", "postflop"] as Game[]).map((g) => (
+          <Chip key={g} on={s.game === g} onClick={() => setS({ ...s, game: g })}>
+            {g === "preflop" ? "Preflop" : "Postflop (single-raised pots)"}
+          </Chip>
+        ))}
+      </Field>
+
+      {postflop ? (
+        <>
+          <Field label="Pot type">
+            {POT_TYPES.map((p) => {
+              const n = postflopFlops[p.id] ?? 0;
+              return (
+                <Chip key={p.id} on={s.potTypes.includes(p.id)} onClick={() => setS({ ...s, potTypes: toggle(s.potTypes, p.id, POT_TYPES.map((x) => x.id)) })}>
+                  {p.raiser} vs {p.caller}
+                  <span className="ml-1.5 text-xs opacity-70">{n ? `${n} flops` : "not solved yet"}</span>
+                </Chip>
+              );
+            })}
+          </Field>
+          <Field label="You play">
+            {(
+              [
+                ["random", "Either side"],
+                ["raiser", "Preflop raiser"],
+                ["caller", "Big blind (caller)"],
+              ] as [HeroSide, string][]
+            ).map(([side, text]) => (
+              <Chip key={side} on={s.heroSide === side} onClick={() => setS({ ...s, heroSide: side })}>
+                {text}
+              </Chip>
+            ))}
+          </Field>
+        </>
+      ) : (
+        <>
       <Field
         label="Your position"
         extra={allNone(s.positions.length === POSITIONS.length, (on) =>
@@ -111,6 +156,9 @@ export function SettingsForm({ initial }: { initial: DrillSettings | null }) {
         ))}
       </Field>
 
+        </>
+      )}
+
       <Field label="Hands per session">
         {HAND_COUNTS.map((n) => (
           <Chip key={n} on={s.handCount === n} onClick={() => setS({ ...s, handCount: n })}>
@@ -119,7 +167,7 @@ export function SettingsForm({ initial }: { initial: DrillSettings | null }) {
         ))}
       </Field>
 
-      <Field label="Dealing">
+      {!postflop && <Field label="Dealing">
         {(
           [
             ["weighted", "Focus on close spots"],
@@ -130,13 +178,17 @@ export function SettingsForm({ initial }: { initial: DrillSettings | null }) {
             {label}
           </Chip>
         ))}
-      </Field>
+      </Field>}
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
         <span className={`text-sm ${spotCount ? "text-muted" : "text-grade-blunder"}`}>
-          {spotCount
-            ? `${spotCount} spot${spotCount === 1 ? "" : "s"} selected`
-            : "No spots match. Note the BB never opens and only openers face 3-bets."}
+          {postflop
+            ? spotCount
+              ? `${spotCount} pot type${spotCount === 1 ? "" : "s"} ready · hands play to showdown or a fold`
+              : "None of the selected pot types has solved flops yet."
+            : spotCount
+              ? `${spotCount} spot${spotCount === 1 ? "" : "s"} selected`
+              : "No spots match. Note the BB never opens and only openers face 3-bets."}
         </span>
         <button
           type="submit"

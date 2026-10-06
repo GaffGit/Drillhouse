@@ -32,6 +32,7 @@ export default async function HistoryPage() {
   // All-time stats are computed in JS from every answer: fine for a single user's history.
   const allTime = summarizeSession(allAnswers(db));
   const mistakes = recentMistakes(db, RECENT_MISTAKES);
+  const replayable = mistakes.filter((m) => !m.detail).length;
 
   return (
     <div className="space-y-8">
@@ -47,9 +48,11 @@ export default async function HistoryPage() {
       <section>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <SectionTitle>Recent mistakes</SectionTitle>
-          {mistakes.length > 0 && (
+          {replayable > 0 && (
             <form action={startReview.bind(null, "recent")}>
-              <SubmitButton variant="secondary">Replay these {mistakes.length}</SubmitButton>
+              <SubmitButton variant="secondary">
+                Replay {replayable === mistakes.length ? `these ${replayable}` : `the ${replayable} preflop ones`}
+              </SubmitButton>
             </form>
           )}
         </div>
@@ -64,7 +67,7 @@ export default async function HistoryPage() {
               <tr>
                 <th className="pb-1 font-medium">Started</th>
                 <th className="pb-1 font-medium">Drill</th>
-                <th className="pb-1 text-right font-medium">Hands</th>
+                <th className="pb-1 text-right font-medium">Decisions</th>
                 <th className="pb-1 text-right font-medium">Correct</th>
                 <th className="pb-1 text-right font-medium">EV lost</th>
               </tr>
@@ -80,7 +83,7 @@ export default async function HistoryPage() {
                   <td className="py-1.5 pr-3 text-muted">{sessionLabel(s)}</td>
                   <td className="py-1.5 text-right font-mono">
                     {s.answered}
-                    {s.answered < s.handCount && <span className="text-muted">/{s.handCount}</span>}
+                    {!s.endedAt && <span className="ml-1 text-xs text-muted">(in progress)</span>}
                   </td>
                   <td className="py-1.5 text-right font-mono">{Math.round((s.correct / s.answered) * 100)}%</td>
                   <td className="py-1.5 text-right font-mono">{fmtBb(s.evLoss)}bb</td>

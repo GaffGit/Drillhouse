@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { settingsFromParams } from "@/poker/drillSettings";
 import { summarizeSession } from "@/poker/session";
 import { getDb } from "@/db/db";
 import { getAnswers, getSession } from "@/db/repo";
@@ -20,8 +21,13 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   const session = Number.isInteger(id) ? getSession(db, id) : undefined;
   if (!session) notFound();
 
-  const summary = summarizeSession(getAnswers(db, id));
-  const done = summary.hands >= session.handCount;
+  const answers = getAnswers(db, id);
+  const summary = summarizeSession(answers);
+  const postflop = answers.some((a) => a.detail) || settingsFromParams(new URLSearchParams(session.settings)).game === "postflop";
+  // Postflop sessions count finished hands (several decisions each); preflop ones count answers.
+  const progress = postflop && !session.reviewQueue ? session.handsDone : summary.hands;
+  const done = session.endedAt !== null || progress >= session.handCount;
+  const replayable = summary.mistakes.filter((m) => !m.detail).length;
   const placeholder = [...getSolutions().values()].some((s) => s.meta.placeholder);
 
   return (
@@ -37,7 +43,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
         <div className="flex flex-wrap gap-2">
           {!done && (
             <Link href={`/drill/${id}`} className="rounded-md bg-accent px-4 py-2 text-sm font-semibold text-ink">
-              Continue ({summary.hands}/{session.handCount})
+              Continue ({progress}/{session.handCount})
             </Link>
           )}
           {done && !session.reviewQueue && (
@@ -58,9 +64,11 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
         <SessionSummaryView
           summary={summary}
           actions={
-            summary.mistakes.length > 0 && (
+            replayable > 0 && (
               <form action={startReview.bind(null, id)}>
-                <SubmitButton variant="secondary">Replay these {summary.mistakes.length} mistakes</SubmitButton>
+                <SubmitButton variant="secondary">
+                  Replay {replayable === summary.mistakes.length ? `these ${replayable}` : `the ${replayable} preflop`} mistakes
+                </SubmitButton>
               </form>
             )
           }

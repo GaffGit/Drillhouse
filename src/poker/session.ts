@@ -11,6 +11,22 @@ export interface AnswerRecord {
   bestActionId: string;
   grade: Grade;
   evLoss: number;
+  /** Postflop only: board, line and action labels needed to show the decision later. */
+  detail?: PostflopAnswerDetail;
+}
+
+export interface PostflopAnswerDetail {
+  potType: string;
+  flop: string;
+  board: string[];
+  /** Action path to the decision (solver tokens joined by "-"). */
+  path: string;
+  street: "flop" | "turn" | "river";
+  /** Display labels of the action menu, by action id. */
+  labels: Record<string, string>;
+  /** e.g. "facing bet". */
+  situation: string;
+  heroPosition: string;
 }
 
 export interface SpotStats {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import type { Card } from "./cards";
 import {
-  actionLabel, advance, applyAction, boardOf, comboStrategy, newHand, outcomeOf, sampleAction, streetOf,
+  actionLabel, advance, applyAction, boardOf, comboStrategy, dealSetup, drawCombo, isPostflopSpotId, newHand,
+  outcomeOf, postflopSpotId, postflopSpotTitle, sampleAction, situationOf, streetContributions, streetOf,
   type DecisionNode, type HandState,
 } from "./postflopHand";
 import { seededRng } from "./rng";
@@ -47,6 +49,14 @@ describe("postflop rules", () => {
     expect(streetOf(["x", "x", "Kd", "x", "x", "2c"])).toBe(2);
   });
 
+  it("tracks what each player put in on the current street", () => {
+    expect(streetContributions([])).toEqual([0, 0]);
+    expect(streetContributions(["x", "b36"])).toEqual([0, 1.8]);
+    expect(streetContributions(["x", "b36", "r108"])).toEqual([5.4, 1.8]);
+    expect(streetContributions(["x", "b36", "r108", "c"])).toEqual([5.4, 5.4]);
+    expect(streetContributions(["x", "b36", "c", "Kd", "b55"])).toEqual([2.75, 0]);
+  });
+
   it("labels actions in bb and % of pot", () => {
     const n = { potBb: 5.5, betsBb: [0, 0] as [number, number], actor: 1 as const };
     expect(actionLabel("b36", n)).toBe("Bet 1.8 (33%)");
@@ -78,8 +88,8 @@ describe("playing a hand", () => {
     expect(boardOf(state)).toEqual(["As", "7h", "4d", "Kd"]);
     ({ state } = advance(state, lookup, seededRng(1)));
     state = applyAction(state, TREE["x-x-Kd-x"]!, "x");
+    // The hero's last river node only allows a check, so it is played automatically.
     ({ state } = advance(state, lookup, seededRng(1)));
-    state = applyAction(state, TREE["x-x-Kd-x-x-2c-x"]!, "x");
     expect(state.end).toEqual({ reason: "showdown", winner: 1, heroHand: "Three of a kind", villainHand: "Pair" });
     expect(boardOf(state)).toEqual(["As", "7h", "4d", "Kd", "2c"]);
   });
@@ -101,11 +111,55 @@ describe("playing a hand", () => {
     expect(state.end).toMatchObject({ reason: "showdown", winner: 1 });
   });
 
+  it("plays the hero's one-option nodes automatically", () => {
+    // Hero OOP: the root only allows a check, so the first real decision is facing IP's action.
+    const tree: Record<string, DecisionNode> = {
+      "": node(0, ["x"], { x: [1, 1] }),
+      x: node(1, ["x", "b36"], { x: [0, 0], b36: [1, 1] }),
+      "x-b36": node(0, ["f", "c"], { f: [0.5, 0.5], c: [0.5, 0.5] }),
+    };
+    const s = newHand({ flop: "As7h4d", runout: ["Kd", "2c"], heroSide: 0, heroCombo: HERO, villainCombo: VILLAIN });
+    const { state, node: n } = advance(s, (p) => tree[p], seededRng(1));
+    expect(state.tokens).toEqual(["x", "b36"]);
+    expect(n).toBe(tree["x-b36"]);
+    expect(state.log.map((l) => l.actor)).toEqual([0, 1]);
+  });
+
   it("ends as off-tree when the hero's combo has left the range", () => {
     const tree: Record<string, DecisionNode> = { ...TREE, x: { ...TREE["x"]!, combos: [VILLAIN], strategy: [[0.5], [0.5]], ev: [[0], [0]] } };
     const { state, node: n } = advance(start(), (p) => tree[p], seededRng(1));
     expect(n).toBeUndefined();
     expect(state.end).toEqual({ reason: "off_tree" });
+  });
+
+  it("deals a runout from the samples and cards that avoid the board and each other", () => {
+    const f = {
+      flop: "As7h4d", turns: ["Kd", "2c"] as Card[], rivers: { Kd: ["3s"], "2c": ["3s"] } as Record<string, Card[]>,
+      hands: [["AhAd", "KsKh", "3s3h"], ["AhAd", "QcQd"]] as [string[], string[]],
+      weights: [[1, 1, 1], [1, 0.5]] as [number[], number[]],
+    };
+    const rng = seededRng(4);
+    for (let i = 0; i < 300; i++) {
+      const d = dealSetup(f, 0, rng);
+      expect(["Kd", "2c"]).toContain(d.runout[0]);
+      expect(d.runout[1]).toBe("3s");
+      expect(d.heroCombo).not.toBe("3s3h"); // blocked by the river
+      expect(d.villainCombo === d.heroCombo).toBe(false); // AhAd can't be dealt twice
+    }
+    expect(() => drawCombo(["AhAd"], [1], ["Ah"], rng)).toThrow();
+  });
+
+  it("labels decisions for stats", () => {
+    expect(situationOf([])).toBe("first to act");
+    expect(situationOf(["x"])).toBe("after check");
+    expect(situationOf(["x", "b36"])).toBe("facing bet");
+    expect(situationOf(["x", "b36", "r108"])).toBe("facing raise");
+    expect(situationOf(["x", "x", "Kd"])).toBe("first to act");
+    const id = postflopSpotId("srp_BTN_vs_BB", "BB", ["x", "b36", "c", "Kd", "x", "b55"]);
+    expect(id).toBe("pf|srp_BTN_vs_BB|BB|turn|facing bet");
+    expect(isPostflopSpotId(id)).toBe(true);
+    expect(isPostflopSpotId("rfi__BTN")).toBe(false);
+    expect(postflopSpotTitle(id)).toBe("BTN vs BB · turn · facing bet (as BB)");
   });
 
   it("refuses actions after the hand is over or not on the menu", () => {

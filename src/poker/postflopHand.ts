@@ -41,7 +41,22 @@ function streetTokens(tokens: readonly string[]): string[] {
   return tokens.slice(i);
 }
 
-export type ActionOutcome = "continue" | "street_end" | "fold" | "allin_called";
+/**
+ * What each player [OOP, IP] has put in on the current street, bb. Solver amounts are per
+ * street: Bet(n) and Raise(n)/AllIn(n) are the actor's street total, a call matches the other.
+ * OOP acts first on every street.
+ */
+export function streetContributions(tokens: readonly string[]): [number, number] {
+  const put: [number, number] = [0, 0];
+  streetTokens(tokens).forEach((t, i) => {
+    const actor = i % 2;
+    if (t === "c") put[actor] = put[1 - actor]!;
+    else if (/^[bra]/.test(t)) put[actor] = Number(t.slice(1)) / CHIPS_PER_BB;
+  });
+  return put;
+}
+
+export type ActionOutcome ="continue" | "street_end" | "fold" | "allin_called";
 
 /** What happens after `action` is taken at the end of `tokens`. */
 export function outcomeOf(tokens: readonly string[], action: string): ActionOutcome {
@@ -58,7 +73,7 @@ export function actionLabel(action: string, node: Pick<DecisionNode, "potBb" | "
   if (action === "x") return "Check";
   if (action === "c") return "Call";
   const bb = Number(action.slice(1)) / CHIPS_PER_BB;
-  const fmt = (x: number) => String(Math.round(x * 10) / 10);
+  const fmt = (x: number) => String(Math.round(x * 100) / 100);
   if (action.startsWith("a")) return `All-in ${fmt(bb)}`;
   if (action.startsWith("r")) return `Raise to ${fmt(bb)}`;
   // A bet's % is of the pot before betting; at a first bet that is the node's pot.
@@ -148,12 +163,74 @@ export function advance(s: HandState, lookup: NodeLookup, rng: Rng): { state: Ha
     if (!node) return { state: { ...state, end: { reason: "off_tree" } } };
     const combo = node.actor === state.heroSide ? state.heroCombo : state.villainCombo;
     if (!node.combos.includes(combo)) return { state: { ...state, end: { reason: "off_tree" } } };
-    if (node.actor === state.heroSide) return { state, node };
-    state = applyAction(state, node, sampleAction(node, combo, rng));
+    // A one-option node (e.g. the BB may only check to the raiser) is not a decision: play it.
+    if (node.actor === state.heroSide && node.actions.length > 1) return { state, node };
+    state = applyAction(state, node, node.actions.length === 1 ? node.actions[0]! : sampleAction(node, combo, rng));
   }
   return { state };
 }
 
 export function newHand(setup: HandSetup): HandState {
   return { ...setup, tokens: [], log: [] };
+}
+
+// ---- dealing ----
+
+export interface DealableFlop {
+  flop: string;
+  turns: Card[];
+  rivers: Record<string, Card[]>;
+  /** Starting hand lists and weights [OOP, IP]. */
+  hands: [Combo[], Combo[]];
+  weights: [number[], number[]];
+}
+
+/** Draw a combo by weight, skipping any that collide with `dead` cards. */
+export function drawCombo(hands: readonly Combo[], weights: readonly number[], dead: readonly Card[], rng: Rng): Combo {
+  const w = hands.map((c, i) => {
+    const [a, b] = comboCards(c);
+    return dead.includes(a) || dead.includes(b) ? 0 : weights[i]!;
+  });
+  return hands[pickWeighted(w, rng)]!;
+}
+
+/** Sampled runout first, then both players' cards from their ranges, avoiding the whole board. */
+export function dealSetup(f: DealableFlop, heroSide: 0 | 1, rng: Rng): HandSetup {
+  const turn = f.turns[Math.floor(rng() * f.turns.length)]!;
+  const rivers = f.rivers[turn]!;
+  const river = rivers[Math.floor(rng() * rivers.length)]!;
+  const board = [...flopCards(f.flop), turn, river];
+  const heroCombo = drawCombo(f.hands[heroSide], f.weights[heroSide], board, rng);
+  const villain = (1 - heroSide) as 0 | 1;
+  const villainCombo = drawCombo(f.hands[villain], f.weights[villain], [...board, ...comboCards(heroCombo)], rng);
+  return { flop: f.flop, runout: [turn, river], heroSide, heroCombo, villainCombo };
+}
+
+// ---- labels for stats ----
+
+export const STREETS = ["flop", "turn", "river"] as const;
+
+/** What the player to act is facing: "first to act", "after check", "facing bet", ... */
+export function situationOf(tokens: readonly string[]): string {
+  const last = streetTokens(tokens).at(-1);
+  if (!last) return "first to act";
+  return ({ x: "after check", b: "facing bet", r: "facing raise", a: "facing all-in", c: "after call", f: "after fold" } as const)[
+    last[0] as "x"
+  ];
+}
+
+/** Stats key for a postflop decision: pot type, hero seat, street and situation. */
+export function postflopSpotId(potType: string, heroPosition: string, tokens: readonly string[]): string {
+  return `pf|${potType}|${heroPosition}|${STREETS[streetOf(tokens)]}|${situationOf(tokens)}`;
+}
+
+export function isPostflopSpotId(spotId: string): boolean {
+  return spotId.startsWith("pf|");
+}
+
+/** "BTN vs BB · flop · facing bet (as BB)". */
+export function postflopSpotTitle(spotId: string): string {
+  const [, potType, hero, street, situation] = spotId.split("|");
+  const [, raiser, , caller] = (potType ?? "").split("_");
+  return `${raiser} vs ${caller} · ${street} · ${situation} (as ${hero})`;
 }

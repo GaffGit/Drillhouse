@@ -24,13 +24,26 @@ describe("drill settings", () => {
   });
 
   it("round-trips through URL params", () => {
-    const s: DrillSettings = { positions: ["CO", "BTN"], spotTypes: ["rfi", "vs_open"], handCount: 10, mode: "uniform" };
+    const s: DrillSettings = {
+      game: "postflop", positions: ["CO", "BTN"], spotTypes: ["rfi", "vs_open"],
+      potTypes: ["srp_SB_vs_BB"], heroSide: "caller", handCount: 10, mode: "uniform",
+    };
     expect(settingsFromParams(settingsToParams(s))).toEqual(s);
-    expect(settingsToParams(s).toString()).toBe("pos=CO%2CBTN&types=rfi%2Cvs_open&n=10&mode=uniform");
+    expect(settingsToParams(s).toString()).toBe(
+      "game=postflop&pos=CO%2CBTN&types=rfi%2Cvs_open&pots=srp_SB_vs_BB&side=caller&n=10&mode=uniform");
   });
 
   it("missing params give defaults", () => {
     expect(settingsFromParams(params(""))).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it("parses postflop settings leniently", () => {
+    const s = settingsFromParams(params("game=postflop&pots=srp_SB_vs_BB,nope,srp_BTN_vs_BB&side=raiser"));
+    expect(s.game).toBe("postflop");
+    expect(s.potTypes).toEqual(["srp_BTN_vs_BB", "srp_SB_vs_BB"]);
+    expect(s.heroSide).toBe("raiser");
+    const bad = settingsFromParams(params("game=chess&pots=nope&side=both"));
+    expect(bad).toMatchObject({ game: "preflop", potTypes: DEFAULT_SETTINGS.potTypes, heroSide: "random" });
   });
 
   it("drops invalid values, dedupes and keeps canonical order", () => {

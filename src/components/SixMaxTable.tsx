@@ -7,6 +7,7 @@ import { ChipStack } from "./ChipStack";
 import { DealerButton } from "./DealerButton";
 import { fmtBb } from "./format";
 import { PlayingCard } from "./PlayingCard";
+import { actionSound, playSound } from "./sound";
 import { TableSurface } from "./TableSurface";
 
 /**
@@ -76,7 +77,12 @@ function NamePlate({ seat, hero }: { seat: TableSeat; hero?: boolean }) {
   );
 }
 
-function Bubble({ b, place }: { b: NonNullable<TableSeat["bubble"]>; place: string }) {
+function Bubble({ b, place, silent }: { b: NonNullable<TableSeat["bubble"]>; place: string; silent?: boolean }) {
+  // One sound per new action (the key changes).
+  useEffect(() => {
+    const sound = actionSound(b.label);
+    if (!silent && sound) playSound(sound);
+  }, [b.key]);
   return (
     <div key={b.key} className={`dh-pop absolute z-20 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold text-white shadow-lg shadow-black/60 ${place} ${b.color}`}>
       {b.label}
@@ -135,7 +141,7 @@ function CardSpot() {
   return <div className="h-20 w-14 rounded-md border border-dashed border-white/15 bg-black/10 sm:h-24 sm:w-16" />;
 }
 
-export function SixMaxTable({ seats, hero, heroCards, heroDim, board, potBb, dealKey, foldedMuck = true }: {
+export function SixMaxTable({ seats, hero, heroCards, heroDim, board, potBb, dealKey, foldedMuck = true, silent = false }: {
   /** All six seats, any order. */
   seats: TableSeat[];
   hero: Position;
@@ -149,6 +155,8 @@ export function SixMaxTable({ seats, hero, heroCards, heroDim, board, potBb, dea
   dealKey: string | number;
   /** Animate folded seats' cards into the muck (preflop); postflop they are simply gone. */
   foldedMuck?: boolean;
+  /** No sounds (a recap of a hand whose sounds already played). */
+  silent?: boolean;
 }) {
   const heroIdx = POSITIONS.indexOf(hero);
   const placed = SLOTS.map((slot, k) => ({ slot, k, seat: seats.find((s) => s.pos === POSITIONS[(heroIdx + k) % 6])! }));
@@ -187,7 +195,7 @@ export function SixMaxTable({ seats, hero, heroCards, heroDim, board, potBb, dea
             )}
             <div className="absolute z-10 -translate-x-1/2 -translate-y-1/2" style={pct(slot)}>
               <NamePlate seat={seat} />
-              {seat.bubble && <Bubble b={seat.bubble} place={place} />}
+              {seat.bubble && <Bubble b={seat.bubble} place={place} silent={silent} />}
             </div>
           </div>
         );
@@ -201,7 +209,7 @@ export function SixMaxTable({ seats, hero, heroCards, heroDim, board, potBb, dea
         </div>
         <div className="relative -mt-3">
           <NamePlate seat={heroSeat} hero />
-          {heroSeat.bubble && <Bubble b={heroSeat.bubble} place="left-full top-1/2 ml-2 -translate-y-1/2" />}
+          {heroSeat.bubble && <Bubble b={heroSeat.bubble} place="left-full top-1/2 ml-2 -translate-y-1/2" silent={silent} />}
         </div>
       </div>
 

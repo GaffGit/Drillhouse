@@ -173,6 +173,7 @@ export function FullDrillClient({ label, initialAnswers, initial }: Props) {
               potBb={view.potBb}
               dealKey={`over-${view.handNo}`}
               foldedMuck={false}
+              silent
             />
           </>
         }

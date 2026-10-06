@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SoundToggle } from "@/components/SoundToggle";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -18,6 +19,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </Link>
             <Link href="/" className="text-sm text-muted hover:text-text">New session</Link>
             <Link href="/history" className="text-sm text-muted hover:text-text">History</Link>
+            <SoundToggle />
           </nav>
         </header>
         <main className="mx-auto max-w-6xl px-4 py-4">{children}</main>

@@ -13,6 +13,8 @@ export interface AnswerRecord {
   evLoss: number;
   /** Postflop only: board, line and action labels needed to show the decision later. */
   detail?: PostflopAnswerDetail;
+  /** For display only (not stored): EV of your action and of the best action, bb. */
+  evs?: { chosen: number; best: number };
 }
 
 export interface PostflopAnswerDetail {

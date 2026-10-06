@@ -6,6 +6,7 @@ import { summarizeSession, type AnswerRecord } from "@/poker/session";
 import { fmtBb } from "@/components/format";
 import { DrillLayout, NextButton } from "@/components/DrillLayout";
 import { RangeChart } from "@/components/RangeChart";
+import { SessionLog } from "@/components/SessionLog";
 import { SixMaxTable, type TableSeat } from "@/components/SixMaxTable";
 import { POSITIONS, type Position } from "@/poker/positions";
 import { CHIPS_PER_BB } from "@/poker/postflop";
@@ -73,8 +74,16 @@ export function PostflopDrillClient({ label, initialAnswers, initial, answerActi
       try {
         const r = await answerAction(sessionId, actionId);
         setResult(r);
+        const situation = view.decision?.situation ?? "";
         setAnswers((a) => [...a, {
-          spotId: "", handClass: "", cards: view.heroCards, actionId, bestActionId: r.bestActionId, grade: r.grade, evLoss: r.evLoss,
+          spotId: `pf|${view.potType}|${view.heroPosition}|${view.street}|${situation}`,
+          handClass: r.heroClass, cards: view.heroCards, actionId, bestActionId: r.bestActionId, grade: r.grade, evLoss: r.evLoss,
+          detail: {
+            potType: view.potType, flop: view.board.slice(0, 3).join(""), board: view.board, path: "",
+            street: view.street, labels: Object.fromEntries(r.rows.map((x) => [x.id, x.label])), situation,
+            heroPosition: view.heroPosition,
+          },
+          evs: { chosen: r.rows.find((x) => x.id === actionId)!.ev, best: r.bestEv },
         }]);
       } catch (e) {
         setError(String(e));
@@ -257,6 +266,7 @@ export function PostflopDrillClient({ label, initialAnswers, initial, answerActi
           )}
 
           {error && <p className="text-sm text-grade-blunder">Error: {error}</p>}
+            <SessionLog answers={answers} />
         </>
       }
       mobileBar={showNext ? <NextButton onClick={next} disabled={pending}>{continueLabel}</NextButton> : undefined}

@@ -10,6 +10,7 @@ import { PlaceholderBanner } from "@/components/PlaceholderBanner";
 import { PokerTable } from "@/components/PokerTable";
 import { DrillLayout, NextButton } from "@/components/DrillLayout";
 import { RangeChart } from "@/components/RangeChart";
+import { SessionLog } from "@/components/SessionLog";
 import { ResultPanel } from "@/components/ResultPanel";
 import { describeSpot, spotTitle } from "@/components/spotText";
 import { dealHand, submitAnswer, type AnswerResult, type DealtHand } from "./actions";
@@ -63,6 +64,7 @@ export function DrillClient({ sessionId, label, handCount, initialAnswers, initi
               bestActionId: r.bestActionId,
               grade: r.grade,
               evLoss: r.evLoss,
+              evs: { chosen: r.strategy[actionId]!.ev, best: r.bestEv },
             },
           ]);
         } catch (e) {
@@ -188,6 +190,7 @@ export function DrillClient({ sessionId, label, handCount, initialAnswers, initi
             )}
 
             {error && <p className="text-sm text-grade-blunder">Error: {error}</p>}
+            <SessionLog answers={answers} />
           </>
         }
         mobileBar={result ? <NextButton onClick={next} disabled={pending}>{nextLabel}</NextButton> : undefined}

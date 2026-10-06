@@ -11,6 +11,7 @@ import { SixMaxTable, type TableSeat } from "@/components/SixMaxTable";
 import { POSITIONS } from "@/poker/positions";
 import { PokerTable } from "@/components/PokerTable";
 import { RangeChart } from "@/components/RangeChart";
+import { SessionLog } from "@/components/SessionLog";
 import { ResultPanel } from "@/components/ResultPanel";
 import { describeSpot, spotTitle } from "@/components/spotText";
 import { answerFullPostflop, answerFullPreflop, nextFullHand, type FullPreflopAnswer, type FullView } from "./fullActions";
@@ -85,6 +86,7 @@ export function FullDrillClient({ label, initialAnswers, initial }: Props) {
         setAnswers((a) => [...a, {
           spotId: view.spot.id, handClass: view.handClass, cards: view.cards, actionId,
           bestActionId: r.bestActionId, grade: r.grade, evLoss: r.evLoss,
+          evs: { chosen: r.strategy[actionId]!.ev, best: r.bestEv },
         }]);
       } catch (e) {
         setError(String(e));
@@ -177,6 +179,7 @@ export function FullDrillClient({ label, initialAnswers, initial }: Props) {
             <div className="dh-pop rounded-xl border border-line bg-panel p-4 text-sm">{view.text}</div>
             <div className="hidden md:block"><NextButton onClick={next} disabled={pending}>{label2}</NextButton></div>
             {error && <p className="text-sm text-grade-blunder">Error: {error}</p>}
+            <SessionLog answers={answers} />
           </>
         }
         mobileBar={<NextButton onClick={next} disabled={pending}>{label2}</NextButton>}
@@ -241,6 +244,7 @@ export function FullDrillClient({ label, initialAnswers, initial }: Props) {
               </>
             )}
             {error && <p className="text-sm text-grade-blunder">Error: {error}</p>}
+            <SessionLog answers={answers} />
           </>
         }
         mobileBar={result ? <NextButton onClick={next}>Continue</NextButton> : undefined}

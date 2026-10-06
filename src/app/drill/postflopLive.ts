@@ -25,6 +25,8 @@ export interface PostflopView {
   sessionId: number;
   handNo: number;
   handCount: number;
+  /** Pot type id, e.g. "srp_BTN_vs_BB". */
+  potType: string;
   potLabel: string;
   heroPosition: string;
   villainPosition: string;
@@ -103,6 +105,7 @@ export function toView(sessionId: number, handCount: number, live: LiveHand, ses
     sessionId,
     handNo: live.handNo,
     handCount,
+    potType: live.potType,
     potLabel: `${pot.raiser} vs ${pot.caller}`,
     heroPosition: hero,
     villainPosition: villain,

@@ -21,8 +21,11 @@ export default async function DrillSessionPage({ params }: { params: Promise<{ i
   if (!session) notFound();
 
   // Resume after a refresh: answers so far come from the DB.
-  const answers = getAnswers(db, id).map(({ spotId, handClass, cards, actionId, bestActionId, grade, evLoss }) => ({
+  // Answers so far (for the tally and the session log), with your EV vs the best EV.
+  const answers = getAnswers(db, id).map(({ spotId, handClass, cards, actionId, bestActionId, grade, evLoss, detail, strategy }) => ({
     spotId, handClass, cards, actionId, bestActionId, grade, evLoss,
+    ...(detail ? { detail } : {}),
+    evs: { chosen: strategy[actionId]?.ev ?? 0, best: strategy[bestActionId]?.ev ?? 0 },
   }));
 
   const game = session.reviewQueue ? "preflop" : settingsFromParams(new URLSearchParams(session.settings)).game;

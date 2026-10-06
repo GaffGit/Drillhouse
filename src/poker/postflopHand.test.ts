@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Card } from "./cards";
 import {
-  actionLabel, advance, applyAction, boardOf, comboStrategy, dealSetup, drawCombo, isPostflopSpotId, newHand,
+  actionLabel, advance, nodeChart, applyAction, boardOf, comboStrategy, dealSetup, drawCombo, isPostflopSpotId, newHand,
   outcomeOf, postflopSpotId, postflopSpotTitle, sampleAction, situationOf, streetContributions, streetOf, totalContributions,
   type DecisionNode, type HandState,
 } from "./postflopHand";
@@ -61,6 +61,21 @@ describe("postflop rules", () => {
     expect(totalContributions([])).toEqual([0, 0]);
     expect(totalContributions(["x", "b36", "c", "Kd", "b55", "c", "2c", "x", "b110"])).toEqual([1.8 + 2.75, 1.8 + 2.75 + 5.5]);
     expect(totalContributions(["x", "b36", "r108", "f"])).toEqual([5.4, 1.8]);
+  });
+
+  it("builds a hand-class chart of a node", () => {
+    const n: DecisionNode = {
+      actor: 1, potBb: 5.5, betsBb: [0, 0], actions: ["x", "b36"],
+      combos: ["AhAd", "AhAc", "KsKh"],
+      strategy: [[1, 0.5, 0], [0, 0.5, 1]],
+      ev: [[0, 0, 0], [0, 0, 0]],
+    };
+    const chart = nodeChart(n, ["As", "7h", "4d"]);
+    // AA: 3 live combos (As on board), 2 in range, average of 100% and 50% checks.
+    expect(chart["AA"]!.range).toBeCloseTo(2 / 3);
+    expect(chart["AA"]!.freqs).toEqual([0.75, 0.25]);
+    expect(chart["KK"]).toEqual({ range: 1 / 6, freqs: [0, 1] });
+    expect(chart["72o"]).toEqual({ range: 0, freqs: [0, 0] });
   });
 
   it("labels actions in bb and % of pot", () => {

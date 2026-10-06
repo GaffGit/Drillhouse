@@ -1,5 +1,7 @@
 import type { Card } from "./cards";
-import { comboCards, type Combo } from "./combos";
+import { comboCards, comboClass, type Combo } from "./combos";
+import { ALL_HAND_CLASSES, comboCount, combosOf, type HandClass } from "./handClass";
+import type { ChartCell } from "./solution";
 import { evaluate } from "./evaluator";
 import { flopCards } from "./flops";
 import type { HandStrategy } from "./solution";
@@ -115,6 +117,38 @@ export function comboStrategy(node: DecisionNode, combo: Combo): HandStrategy | 
   const i = node.combos.indexOf(combo);
   if (i < 0) return undefined;
   return Object.fromEntries(node.actions.map((a, k) => [a, { freq: node.strategy[k]![i]!, ev: node.ev[k]![i]! }]));
+}
+
+/**
+ * Chart of a postflop node by hand class: each class's action frequencies averaged over its
+ * combos still in range here (equal weight per combo), and `range` = the share of the class's
+ * combos (that don't clash with the board) still in range.
+ */
+export function nodeChart(node: DecisionNode, board: readonly Card[]): Record<HandClass, ChartCell> {
+  const sums = new Map<HandClass, { n: number; freqs: number[] }>();
+  node.combos.forEach((c, i) => {
+    const cls = comboClass(c);
+    const e = sums.get(cls) ?? { n: 0, freqs: node.actions.map(() => 0) };
+    e.n++;
+    node.actions.forEach((_, a) => (e.freqs[a]! += node.strategy[a]![i]!));
+    sums.set(cls, e);
+  });
+  const out: Record<HandClass, ChartCell> = {};
+  for (const cls of ALL_HAND_CLASSES) {
+    const e = sums.get(cls);
+    // Combos of this class that don't use a board card.
+    const live = comboCount(cls) - blockedCombos(cls, board);
+    out[cls] = e
+      ? { range: live > 0 ? e.n / live : 0, freqs: e.freqs.map((f) => f / e.n) }
+      : { range: 0, freqs: node.actions.map(() => 0) };
+  }
+  return out;
+}
+
+function blockedCombos(cls: HandClass, board: readonly Card[]): number {
+  const ranks = new Set([cls[0], cls[1]]);
+  if (!board.some((c) => ranks.has(c[0]!))) return 0; // no board card of these ranks
+  return combosOf(cls).filter(([a, b]) => board.includes(a) || board.includes(b)).length;
 }
 
 export function sampleAction(node: DecisionNode, combo: Combo, rng: Rng): string {

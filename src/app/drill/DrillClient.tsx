@@ -8,6 +8,7 @@ import { actionLabel, type ActionKind } from "@/poker/tree";
 import { fmtBb } from "@/components/format";
 import { PlaceholderBanner } from "@/components/PlaceholderBanner";
 import { PokerTable } from "@/components/PokerTable";
+import { RangeChart } from "@/components/RangeChart";
 import { ResultPanel } from "@/components/ResultPanel";
 import { describeSpot, spotTitle } from "@/components/spotText";
 import { dealHand, submitAnswer, type AnswerResult, type DealtHand } from "./actions";
@@ -136,9 +137,14 @@ export function DrillClient({ sessionId, label, handCount, initialAnswers, initi
       </div>
 
       {/* key: remount per hand so the table replays the action before your decision */}
-      <PokerTable key={`${hand.spot.id}-${hand.cards.join("")}-${answers.length - (result ? 1 : 0)}`} spot={hand.spot} cards={hand.cards} />
+      <PokerTable
+        key={`${hand.spot.id}-${hand.cards.join("")}-${answers.length - (result ? 1 : 0)}`}
+        spot={hand.spot}
+        cards={hand.cards}
+        heroAction={result ? hand.spot.actions.find((a) => a.id === result.actionId) : undefined}
+      />
 
-      <div className="mx-auto max-w-2xl space-y-4">
+      <div className={`mx-auto space-y-4 ${result ? "max-w-5xl" : "max-w-2xl"}`}>
         {!result && (
           <div className="flex flex-wrap justify-center gap-3">
             {hand.spot.actions.map((a) => (
@@ -156,7 +162,8 @@ export function DrillClient({ sessionId, label, handCount, initialAnswers, initi
         )}
 
         {result && (
-          <>
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+           <div className="space-y-4">
             <ResultPanel spot={hand.spot} result={result} />
             <div className="flex items-center justify-between">
               <span className="text-xs text-muted">
@@ -171,7 +178,15 @@ export function DrillClient({ sessionId, label, handCount, initialAnswers, initi
                 <span className="ml-1 text-xs font-normal opacity-70">Enter</span>
               </button>
             </div>
-          </>
+           </div>
+            <RangeChart
+              title={spotTitle(hand.spot)}
+              actions={hand.spot.actions.map((a) => ({ id: a.id, label: actionLabel(a, hand.spot), kind: a.kind }))}
+              chart={result.chart}
+              heroClass={hand.handClass}
+              chosenId={result.actionId}
+            />
+          </div>
         )}
 
         {error && <p className="text-sm text-grade-blunder">Error: {error}</p>}

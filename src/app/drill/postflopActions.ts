@@ -7,13 +7,13 @@ import { describeTexture, flopCards, texture } from "@/poker/flops";
 import { gradeAction, type GradeResult } from "@/poker/grading";
 import { getPotType, type PotType } from "@/poker/postflop";
 import {
-  STREETS, actionKind, actionLabel, advance, applyAction, boardOf, comboStrategy, dealSetup, newHand, pathKey,
+  STREETS, actionKind, actionLabel, advance, nodeChart, applyAction, boardOf, comboStrategy, dealSetup, newHand, pathKey,
   postflopSpotId, situationOf, streetContributions, streetOf, totalContributions, type DecisionNode, type HandState,
 } from "@/poker/postflopHand";
 import { defaultRng, randInt } from "@/poker/rng";
 import { pickWeighted } from "@/poker/sampling";
 import { settingsFromParams } from "@/poker/drillSettings";
-import type { HandStrategy } from "@/poker/solution";
+import type { ChartCell, HandStrategy } from "@/poker/solution";
 import { getDb } from "@/db/db";
 import { completeHand, getSession, recordAnswer } from "@/db/repo";
 import { getFlop, getPostflopDb, listFlops, readNode } from "@/solutions/postflopStore";
@@ -41,6 +41,9 @@ export interface PostflopView {
 export interface PostflopAnswer extends GradeResult {
   actionId: string;
   rows: { id: string; label: string; kind: string; freq: number; ev: number }[];
+  /** This decision's strategy by hand class (averaged over combos), for the 13x13 chart. */
+  chart: Record<string, ChartCell>;
+  heroClass: string;
   view: PostflopView;
 }
 
@@ -224,5 +227,5 @@ export async function answerPostflop(sessionId: number, actionId: string): Promi
   const updated: LiveHand = { ...live, state, node: next };
   hands.set(sessionId, updated);
   const view = state.end ? finishHand(sessionId, session.handCount, updated) : toView(sessionId, session.handCount, updated);
-  return { ...graded, actionId, rows, view };
+  return { ...graded, actionId, rows, chart: nodeChart(node, boardOf(s)), heroClass: comboClass(s.heroCombo), view };
 }

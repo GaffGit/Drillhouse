@@ -7,7 +7,7 @@ import { gradeAction, type GradeResult } from "@/poker/grading";
 import { isHandClass, type HandClass } from "@/poker/handClass";
 import { defaultRng } from "@/poker/rng";
 import { dealSpot } from "@/poker/sampling";
-import type { HandStrategy } from "@/poker/solution";
+import { spotChart, type ChartCell, type HandStrategy } from "@/poker/solution";
 import type { SpotDef } from "@/poker/tree";
 import { getDb } from "@/db/db";
 import {
@@ -26,6 +26,8 @@ export interface DealtHand {
 export interface AnswerResult extends GradeResult {
   actionId: string;
   strategy: HandStrategy;
+  /** Whole-spot strategy by hand class, for the 13x13 chart shown after answering. */
+  chart: Record<HandClass, ChartCell>;
   /** Answers recorded in this session so far, including this one. */
   answered: number;
 }
@@ -93,7 +95,8 @@ export async function submitAnswer(
   actionId: string,
 ): Promise<AnswerResult> {
   if (!isHandClass(hand.handClass)) throw new Error(`Invalid hand class "${hand.handClass}"`);
-  const strategy = getSolution(hand.spotId).hands[hand.handClass]!;
+  const sol = getSolution(hand.spotId);
+  const strategy = sol.hands[hand.handClass]!;
   const graded = gradeAction(strategy, actionId);
   const answered = recordAnswer(getDb(), sessionId, {
     spotId: hand.spotId,
@@ -104,5 +107,5 @@ export async function submitAnswer(
     grade: graded.grade,
     evLoss: graded.evLoss,
   }, strategy);
-  return { actionId, strategy, answered, ...graded };
+  return { actionId, strategy, answered, chart: spotChart(sol), ...graded };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateSolution } from "./solution";
+import { spotChart, validateSolution } from "./solution";
 import { makeSolutionFile } from "./testFixtures";
 
 const allFold = () => ({ fold: [1, 0] as [number, number], "raise_2.5": [0, -1] as [number, number] });
@@ -64,5 +64,14 @@ describe("validateSolution", () => {
 
   it("includes the label in errors", () => {
     expect(() => validateSolution({}, "foo.json")).toThrow(/^foo\.json/);
+  });
+
+  it("builds a 13x13 chart in action order with range weights", () => {
+    const file = { ...makeSolutionFile("rfi__BTN", (cls) => cls === "AA"
+      ? { fold: [0.25, 0], "raise_2.5": [0.75, 1] } : { fold: [1, 0], "raise_2.5": [0, -1] }), range: { "72o": 0 } };
+    const chart = spotChart(validateSolution(file));
+    expect(Object.keys(chart)).toHaveLength(169);
+    expect(chart["AA"]).toEqual({ range: 1, freqs: [0.25, 0.75] });
+    expect(chart["72o"]).toEqual({ range: 0, freqs: [1, 0] });
   });
 });

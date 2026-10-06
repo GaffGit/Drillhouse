@@ -138,3 +138,19 @@ export function validateSolution(raw: unknown, label = "solution"): Solution {
 
   return { meta: file.meta, spot, range, hands };
 }
+
+/** One chart cell: share of the class still in range, and frequency per action (spot order). */
+export interface ChartCell {
+  range: number;
+  freqs: number[];
+}
+
+/** 13x13 strategy chart of a preflop spot, keyed by hand class. */
+export function spotChart(sol: Solution): Record<HandClass, ChartCell> {
+  const ids = sol.spot.actions.map((a) => a.id);
+  const out: Record<HandClass, ChartCell> = {};
+  for (const cls of ALL_HAND_CLASSES) {
+    out[cls] = { range: sol.range[cls] ?? 1, freqs: ids.map((id) => sol.hands[cls]![id]!.freq) };
+  }
+  return out;
+}

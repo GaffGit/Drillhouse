@@ -8,7 +8,9 @@ import { fmtBb, fmtPct, fmtSignedBb } from "@/components/format";
 import { ChipStack } from "@/components/ChipStack";
 import { DealerButton } from "@/components/DealerButton";
 import { PlayingCard } from "@/components/PlayingCard";
+import { RangeChart } from "@/components/RangeChart";
 import { TableSurface } from "@/components/TableSurface";
+import { CHIPS_PER_BB } from "@/poker/postflop";
 import { GRADE_STYLE } from "@/components/ResultPanel";
 import { answerPostflop, nextPostflopHand, type PostflopAnswer, type PostflopView } from "./postflopActions";
 
@@ -38,10 +40,12 @@ function bubbleColor(label: string): string {
   return "bg-act-raise";
 }
 
-function Seat({ name, stack, bet, cards, hidden, hero, action, dealKey, chipFrom }: {
+function Seat({ name, stack, bet, cards, hidden, hero, dim, action, dealKey, chipFrom }: {
   name: string; stack: number; bet: number; cards: [Card, Card]; hidden: boolean; hero?: boolean;
+  /** Folded: grey the cards out. */
+  dim?: boolean;
   /** Latest action by this player, shown as a popping bubble (key restarts the animation). */
-  action?: { label: string; key: number };
+  action?: { label: string; key: number | string };
   /** Changes on every new hand, so the hole cards are dealt again. */
   dealKey: number;
   /** Chips slide in from the seat: from above for the top seat, from below for the bottom. */
@@ -55,7 +59,7 @@ function Seat({ name, stack, bet, cards, hidden, hero, action, dealKey, chipFrom
   return (
     <div className="flex flex-col items-center gap-2">
       {chipFrom === "below" && chips}
-      <div key={dealKey} className="flex gap-1.5">
+      <div key={dealKey} className={`flex gap-1.5 transition-all duration-500 ${dim ? "opacity-40 grayscale" : ""}`}>
         {hidden ? (
           <><div className="dh-deal"><CardBack /></div><div className="dh-deal" style={{ animationDelay: "100ms" }}><CardBack /></div></>
         ) : (
@@ -79,7 +83,7 @@ function Seat({ name, stack, bet, cards, hidden, hero, action, dealKey, chipFrom
   );
 }
 
-function Board({ view }: { view: PostflopView }) {
+function Board({ view, potBb }: { view: PostflopView; potBb: number }) {
   const slots = [0, 1, 2, 3, 4];
   return (
     <div className="flex flex-col items-center gap-2">
@@ -96,7 +100,7 @@ function Board({ view }: { view: PostflopView }) {
         })}
       </div>
       <div className="rounded-full bg-black/45 px-3 py-1 text-sm shadow-inner shadow-black/60 ring-1 ring-white/10">
-        Pot <span className="font-semibold text-accent">{fmtBb(view.table.potBb, 2)}bb</span>
+        Pot <span className="font-semibold text-accent">{fmtBb(potBb, 2)}bb</span>
       </div>
     </div>
   );
@@ -244,6 +248,14 @@ export function PostflopDrillClient({ label, initialAnswers, initial }: Props) {
   const latest = shown.log.at(-1);
   const lastAction = latest && { who: latest.who, label: latest.label, key: shown.log.length };
 
+  // After answering, show the hero's own move on the table: bubble, chips, pot and stack.
+  const heroMove = result ? (() => {
+    const id = result.actionId;
+    const before = t.streetBetsBb[0];
+    const after = id === "f" || id === "x" ? before : id === "c" ? t.streetBetsBb[1] : Number(id.slice(1)) / CHIPS_PER_BB;
+    return { label: result.rows.find((r) => r.id === id)!.label, delta: after - before, bet: after, folded: id === "f" };
+  })() : undefined;
+
   return (
     <div>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -277,15 +289,15 @@ export function PostflopDrillClient({ label, initialAnswers, initial }: Props) {
             cards={shown.end?.villainCards ?? shown.heroCards} hidden={!shown.end}
             action={lastAction && lastAction.who !== "You" ? lastAction : undefined}
             dealKey={shown.handNo} chipFrom="above" />
-          <Board view={shown} />
-          <Seat name={`${shown.heroPosition} (you)`} stack={t.stacksBb[0]} bet={t.streetBetsBb[0]}
-            cards={shown.heroCards} hidden={false} hero
-            action={lastAction?.who === "You" ? lastAction : undefined}
+          <Board view={shown} potBb={t.potBb + (heroMove?.delta ?? 0)} />
+          <Seat name={`${shown.heroPosition} (you)`} stack={t.stacksBb[0] - (heroMove?.delta ?? 0)} bet={heroMove?.bet ?? t.streetBetsBb[0]}
+            cards={shown.heroCards} hidden={false} hero dim={heroMove?.folded}
+            action={heroMove ? { label: heroMove.label, key: `hero-${answers.length}` } : lastAction?.who === "You" ? lastAction : undefined}
             dealKey={shown.handNo} chipFrom="below" />
         </div>
       </div>
 
-      <div className="mx-auto max-w-2xl space-y-4">
+      <div className={`mx-auto space-y-4 ${result ? "max-w-5xl" : "max-w-2xl"}`}>
         <ActionLog view={shown} />
 
         {shown.decision && !result && (
@@ -305,14 +317,23 @@ export function PostflopDrillClient({ label, initialAnswers, initial }: Props) {
         )}
 
         {result && (
-          <>
-            <Result res={result} />
-            <div className="flex justify-end">
-              <button onClick={next} className="rounded-md bg-accent px-5 py-2.5 font-semibold text-ink hover:brightness-110">
-                Continue <span className="ml-1 text-xs font-normal opacity-70">Enter</span>
-              </button>
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+            <div className="space-y-4">
+              <Result res={result} />
+              <div className="flex justify-end">
+                <button onClick={next} className="rounded-md bg-accent px-5 py-2.5 font-semibold text-ink hover:brightness-110">
+                  Continue <span className="ml-1 text-xs font-normal opacity-70">Enter</span>
+                </button>
+              </div>
             </div>
-          </>
+            <RangeChart
+              title={`${shown.potLabel} · ${shown.street}${shown.decision ? ` · ${shown.decision.situation}` : ""} (${shown.heroPosition})`}
+              actions={result.rows.map((r) => ({ id: r.id, label: r.label, kind: r.kind }))}
+              chart={result.chart}
+              heroClass={result.heroClass}
+              chosenId={result.actionId}
+            />
+          </div>
         )}
 
         {!result && shown.end && (

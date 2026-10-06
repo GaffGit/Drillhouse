@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Card } from "@/poker/cards";
 import { POSITIONS } from "@/poker/positions";
-import { STACK_BB, seatsAfter, spotLine, type SeatState, type SpotDef } from "@/poker/tree";
+import { STACK_BB, actionLabel, seatsAfter, spotLine, type ActionDef, type SeatState, type SpotDef } from "@/poker/tree";
 import { ChipStack } from "./ChipStack";
 import { DealerButton } from "./DealerButton";
 import { fmtBb } from "./format";
@@ -108,9 +108,16 @@ function MovingChips({ from, to, bb }: { from: [number, number]; to: [number, nu
  * player acts in turn with a bubble, folds muck their cards and raises slide chips in. Remount
  * (via `key`) for every new hand.
  */
-export function PokerTable({ spot, cards }: { spot: SpotDef; cards: [Card, Card] }) {
+export function PokerTable({ spot, cards, heroAction }: {
+  spot: SpotDef;
+  cards: [Card, Card];
+  /** The hero's answer: shown as a bubble, chips moved in, pot updated. */
+  heroAction?: ActionDef;
+}) {
   const line = spotLine(spot);
-  const [step, setStep] = useState(0);
+  const [stepState, setStep] = useState(0);
+  // Answering before the replay ends skips straight to the end of it.
+  const step = heroAction ? line.length : stepState;
 
   useEffect(() => {
     if (step >= line.length) return;
@@ -122,8 +129,21 @@ export function PokerTable({ spot, cards }: { spot: SpotDef; cards: [Card, Card]
     return () => clearTimeout(t);
   }, [step, line.length]);
 
-  const seats = seatsAfter(spot, step);
-  const last = step > 0 ? line[step - 1] : undefined;
+  const seats = seatsAfter(spot, step).map((seat) => {
+    if (seat.pos !== spot.hero || !heroAction || heroAction.kind === "fold") return seat;
+    // Call matches the bet faced; a raise goes to its size.
+    const betBb = heroAction.kind === "raise" ? heroAction.toBb! : spot.heroInBb + spot.toCallBb;
+    return { ...seat, betBb };
+  });
+  const heroFolded = heroAction?.kind === "fold";
+  const bubble = heroAction
+    ? { pos: spot.hero, key: "hero", label: actionLabel(heroAction, spot), color: heroAction.kind === "fold" ? "bg-act-fold" : heroAction.kind === "call" ? "bg-act-call" : "bg-act-raise" }
+    : step > 0
+      ? (() => {
+          const l = line[step - 1]!;
+          return { pos: l.pos, key: String(step), label: l.kind === "fold" ? "Fold" : `Raise ${fmtBb(l.to!)}bb`, color: l.kind === "fold" ? "bg-act-fold" : "bg-act-raise" };
+        })()
+      : undefined;
   const pot = seats.reduce((a, s) => a + s.betBb, 0);
   const heroIdx = POSITIONS.indexOf(spot.hero);
   const placed = SLOTS.map((slot, k) => ({ slot, seat: seats[(heroIdx + k) % seats.length]! }));
@@ -136,7 +156,7 @@ export function PokerTable({ spot, cards }: { spot: SpotDef; cards: [Card, Card]
         Pot <span className="font-semibold text-accent">{fmtBb(pot)}bb</span>
       </div>
 
-      <div className="absolute left-1/2 top-[57%] flex -translate-x-1/2 -translate-y-1/2 gap-2">
+      <div className={`absolute left-1/2 top-[57%] flex -translate-x-1/2 -translate-y-1/2 gap-2 transition-all duration-500 ${heroFolded ? "opacity-40 grayscale" : ""}`}>
         <div className="dh-deal"><PlayingCard card={cards[0]} /></div>
         <div className="dh-deal" style={{ animationDelay: "120ms" }}><PlayingCard card={cards[1]} /></div>
       </div>
@@ -147,20 +167,18 @@ export function PokerTable({ spot, cards }: { spot: SpotDef; cards: [Card, Card]
 
           <div className="absolute -translate-x-1/2 -translate-y-1/2" style={pct(slot)}>
             <Seat seat={seat} />
-            {last?.pos === seat.pos && (
+            {bubble?.pos === seat.pos && (
               <div
-                key={step}
+                key={bubble.key}
                 className={`dh-pop absolute z-10 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold text-white shadow-lg shadow-black/60 ${
                   // Top seats: below the box (stays on the table). Bottom seat: beside the box (its
                   // chips sit right above it). Side seats: above the box.
                   slot[1] < 30 ? "left-1/2 top-full mt-1 -translate-x-1/2"
                     : slot[1] > 85 ? "left-full top-1/2 ml-2 -translate-y-1/2"
                       : "-top-7 left-1/2 -translate-x-1/2"
-                } ${
-                  last.kind === "fold" ? "bg-act-fold" : "bg-act-raise"
-                }`}
+                } ${bubble.color}`}
               >
-                {last.kind === "fold" ? "Fold" : `Raise ${fmtBb(last.to!)}bb`}
+                {bubble.label}
               </div>
             )}
           </div>

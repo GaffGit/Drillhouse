@@ -30,8 +30,8 @@ function CardSlot() {
   return <div className="h-20 w-14 rounded-md border border-dashed border-white/15 sm:h-24 sm:w-16" />;
 }
 
-function Seat({ name, position, stack, bet, cards, hidden, hero }: {
-  name: string; position: string; stack: number; bet: number; cards: [Card, Card]; hidden: boolean; hero?: boolean;
+function Seat({ name, stack, bet, cards, hidden, hero }: {
+  name: string; stack: number; bet: number; cards: [Card, Card]; hidden: boolean; hero?: boolean;
 }) {
   return (
     <div className="flex flex-col items-center gap-2">
@@ -41,7 +41,6 @@ function Seat({ name, position, stack, bet, cards, hidden, hero }: {
       <div className={`relative rounded-lg border px-3 py-1 text-center text-sm ${hero ? "border-accent bg-panel-2" : "border-line bg-panel"}`}>
         <span className="font-semibold">{name}</span>
         <span className="ml-2 font-mono text-xs">{fmtBb(stack, 2)}bb</span>
-        {position === "BTN" && <DealerButton className="absolute -right-6 top-1/2 -translate-y-1/2" />}
       </div>
       {bet ? <ChipStack bb={bet} /> : <div className="h-5" />}
     </div>
@@ -219,11 +218,20 @@ export function PostflopDrillClient({ label, initialAnswers, initial }: Props) {
         </div>
       </div>
 
-      <div className="mx-auto my-4 flex max-w-3xl flex-col items-center gap-4 rounded-[48px] border-[10px] border-felt-rim bg-felt px-4 py-5 shadow-inner shadow-black/50">
-        <Seat name={shown.villainPosition} position={shown.villainPosition} stack={t.stacksBb[1]} bet={t.streetBetsBb[1]}
+      <div className="relative mx-auto my-4 flex max-w-3xl flex-col items-center gap-4 rounded-[48px] border-[10px] border-felt-rim bg-felt px-4 py-5 shadow-inner shadow-black/50">
+        {/* Dealer button, always on the felt: beside the player on the button, or off to the side
+            when the button folded preflop (CO vs BB, SB vs BB). */}
+        <DealerButton
+          className={`absolute ${
+            shown.villainPosition === "BTN" ? "left-[calc(50%+5.5rem)] top-[22%]"
+              : shown.heroPosition === "BTN" ? "left-[calc(50%+5.5rem)] top-[78%]"
+                : "left-[8%] top-1/2"
+          } -translate-y-1/2`}
+        />
+        <Seat name={shown.villainPosition} stack={t.stacksBb[1]} bet={t.streetBetsBb[1]}
           cards={shown.end?.villainCards ?? shown.heroCards} hidden={!shown.end} />
         <Board view={shown} />
-        <Seat name={`${shown.heroPosition} (you)`} position={shown.heroPosition} stack={t.stacksBb[0]} bet={t.streetBetsBb[0]}
+        <Seat name={`${shown.heroPosition} (you)`} stack={t.stacksBb[0]} bet={t.streetBetsBb[0]}
           cards={shown.heroCards} hidden={false} hero />
       </div>
 

@@ -16,6 +16,20 @@ function towardCentre([x, y]: [number, number], t: number): [number, number] {
   return [x + (50 - x) * t, y + (50 - y) * t];
 }
 
+/**
+ * Dealer button spot: on the felt in front of the BTN seat, nudged sideways so it never sits on
+ * that seat's bet chips (which go straight toward the centre). The nudge always points toward
+ * the middle of the table, so on the side seats it can't drift onto the rim.
+ */
+function dealerSpot(slot: [number, number]): [number, number] {
+  const [x, y] = towardCentre(slot, 0.36);
+  const [dx, dy] = [50 - slot[0], 50 - slot[1]];
+  const len = Math.hypot(dx, dy) || 1;
+  let [px, py] = [-dy / len, dx / len];
+  if (px * dx < 0) [px, py] = [-px, -py];
+  return [x + px * 5, y + py * 5];
+}
+
 function Seat({ seat }: { seat: SeatState }) {
   const base = "rounded-lg border px-3 py-1.5 text-center text-xs sm:text-sm min-w-16";
   const style = {
@@ -62,8 +76,15 @@ export function PokerTable({ spot, cards }: { spot: SpotDef; cards: [Card, Card]
               style={{ left: `${slot[0]}%`, top: `${slot[1]}%` }}
             >
               <Seat seat={seat} />
-              {seat.pos === "BTN" && <DealerButton className="absolute -right-5 top-1/2 -translate-y-1/2" />}
             </div>
+            {seat.pos === "BTN" && (() => {
+              const [dx, dy] = dealerSpot(slot);
+              return (
+                <div className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${dx}%`, top: `${dy}%` }}>
+                  <DealerButton />
+                </div>
+              );
+            })()}
             {seat.betBb > 0 && (
               <div className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${bx}%`, top: `${by}%` }}>
                 <ChipStack bb={seat.betBb} />

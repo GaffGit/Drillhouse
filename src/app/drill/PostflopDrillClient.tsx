@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import type { Card } from "@/poker/cards";
 import { summarizeSession, type AnswerRecord } from "@/poker/session";
 import { fmtBb, fmtPct, fmtSignedBb } from "@/components/format";
+import { ChipStack } from "@/components/ChipStack";
 import { DealerButton } from "@/components/DealerButton";
 import { PlayingCard } from "@/components/PlayingCard";
 import { GRADE_STYLE } from "@/components/ResultPanel";
@@ -42,7 +43,7 @@ function Seat({ name, position, stack, bet, cards, hidden, hero }: {
         <span className="ml-2 font-mono text-xs">{fmtBb(stack, 2)}bb</span>
         {position === "BTN" && <DealerButton className="absolute -right-6 top-1/2 -translate-y-1/2" />}
       </div>
-      {bet ? <div className="rounded-full bg-black/40 px-2 py-0.5 font-mono text-xs text-accent">{fmtBb(bet, 2)}</div> : <div className="h-5" />}
+      {bet ? <ChipStack bb={bet} /> : <div className="h-5" />}
     </div>
   );
 }

@@ -182,8 +182,8 @@ export function actionLabel(action: ActionDef, spot: SpotDef): string {
     case "fold":
       return "Fold";
     case "call":
-      return `Call ${spot.toCallBb}`;
+      return `Call ${spot.toCallBb}bb`;
     case "raise":
-      return `Raise ${action.toBb}`;
+      return `Raise ${action.toBb}bb`;
   }
 }

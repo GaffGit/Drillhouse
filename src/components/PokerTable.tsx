@@ -1,6 +1,7 @@
 import type { Card } from "@/poker/cards";
 import { POSITIONS } from "@/poker/positions";
 import { STACK_BB, seatStates, type SeatState, type SpotDef } from "@/poker/tree";
+import { ChipStack } from "./ChipStack";
 import { DealerButton } from "./DealerButton";
 import { fmtBb } from "./format";
 import { PlayingCard } from "./PlayingCard";
@@ -64,11 +65,8 @@ export function PokerTable({ spot, cards }: { spot: SpotDef; cards: [Card, Card]
               {seat.pos === "BTN" && <DealerButton className="absolute -right-5 top-1/2 -translate-y-1/2" />}
             </div>
             {seat.betBb > 0 && (
-              <div
-                className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/40 px-2 py-0.5 font-mono text-xs text-accent"
-                style={{ left: `${bx}%`, top: `${by}%` }}
-              >
-                {fmtBb(seat.betBb)}
+              <div className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${bx}%`, top: `${by}%` }}>
+                <ChipStack bb={seat.betBb} />
               </div>
             )}
           </div>

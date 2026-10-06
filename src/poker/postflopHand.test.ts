@@ -65,10 +65,12 @@ describe("postflop rules", () => {
 
   it("labels actions in bb and % of pot", () => {
     const n = { potBb: 5.5, betsBb: [0, 0] as [number, number], actor: 1 as const };
-    expect(actionLabel("b36", n)).toBe("Bet 1.8 (33%)");
-    expect(actionLabel("r108", n)).toBe("Raise to 5.4");
-    expect(actionLabel("a1950", n)).toBe("All-in 97.5");
+    expect(actionLabel("b36", n)).toBe("Bet 1.8bb (33%)");
+    expect(actionLabel("r108", n)).toBe("Raise to 5.4bb");
+    expect(actionLabel("a1950", n)).toBe("All-in 97.5bb");
     expect(actionLabel("x", n)).toBe("Check");
+    expect(actionLabel("c", { potBb: 7.3, betsBb: [0, 1.8], actor: 0 })).toBe("Call 1.8bb");
+    expect(actionLabel("c", { potBb: 15, betsBb: [7.25, 1.8], actor: 1 })).toBe("Call 5.45bb");
   });
 
   it("reads one combo's strategy and samples from it", () => {

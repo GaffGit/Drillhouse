@@ -71,7 +71,7 @@ describe("sizing tree", () => {
 
   it("labels actions", () => {
     const s = getSpot("vs_open__BTN_vs_CO");
-    expect(s.actions.map((a) => actionLabel(a, s))).toEqual(["Fold", "Call 2.5", "Raise 7.5"]);
+    expect(s.actions.map((a) => actionLabel(a, s))).toEqual(["Fold", "Call 2.5bb", "Raise 7.5bb"]);
   });
 
   it("seat states: RFI from CO", () => {

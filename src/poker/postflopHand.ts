@@ -89,17 +89,21 @@ export function outcomeOf(tokens: readonly string[], action: string): ActionOutc
   return "continue";
 }
 
-/** "Check", "Call", "Fold", "Bet 1.8 (33%)", "Raise to 5.4", "All-in 97.5". */
+/** "Check", "Call 1.8bb", "Fold", "Bet 1.8bb (33%)", "Raise to 5.4bb", "All-in 97.5bb". */
 export function actionLabel(action: string, node: Pick<DecisionNode, "potBb" | "betsBb" | "actor">): string {
   if (action === "f") return "Fold";
   if (action === "x") return "Check";
-  if (action === "c") return "Call";
-  const bb = Number(action.slice(1)) / CHIPS_PER_BB;
   const fmt = (x: number) => String(Math.round(x * 100) / 100);
-  if (action.startsWith("a")) return `All-in ${fmt(bb)}`;
-  if (action.startsWith("r")) return `Raise to ${fmt(bb)}`;
+  if (action === "c") {
+    // Totals so far are cumulative, so the difference is what this street's bet asks for.
+    const toCall = node.betsBb[1 - node.actor]! - node.betsBb[node.actor];
+    return toCall > 0 ? `Call ${fmt(toCall)}bb` : "Call";
+  }
+  const bb = Number(action.slice(1)) / CHIPS_PER_BB;
+  if (action.startsWith("a")) return `All-in ${fmt(bb)}bb`;
+  if (action.startsWith("r")) return `Raise to ${fmt(bb)}bb`;
   // A bet's % is of the pot before betting; at a first bet that is the node's pot.
-  return `Bet ${fmt(bb)} (${Math.round((bb / node.potBb) * 100)}%)`;
+  return `Bet ${fmt(bb)}bb (${Math.round((bb / node.potBb) * 100)}%)`;
 }
 
 export function actionKind(action: string): "fold" | "check" | "call" | "bet" | "raise" | "allin" {

@@ -32,12 +32,12 @@ export function anySpotTitle(spotId: string): string {
 
 /** "BTN, CO · RFI, vs Open · 25 hands"; "All positions" / "All scenarios" when nothing is filtered. */
 export function describeSettings(s: DrillSettings): string {
-  if (s.game === "postflop") {
+  if (s.game === "postflop" || s.game === "full") {
     const pots = s.potTypes.length === POT_TYPES.length
       ? "All pot types"
       : s.potTypes.map((id) => { const p = POT_TYPES.find((x) => x.id === id)!; return `${p.raiser} vs ${p.caller}`; }).join(", ");
     const side = { random: "either side", raiser: "as raiser", caller: "as caller" }[s.heroSide];
-    return `Postflop · ${pots} · ${side} · ${s.handCount} hands`;
+    return `${s.game === "full" ? "Full hand" : "Postflop"} · ${pots} · ${side} · ${s.handCount} hands`;
   }
   const pos = s.positions.length === POSITIONS.length ? "All positions" : s.positions.join(", ");
   const types = s.spotTypes.length === SPOT_TYPES.length

@@ -8,6 +8,8 @@ import { dealHand } from "../actions";
 import { DrillClient } from "../DrillClient";
 import { currentPostflopHand } from "../postflopActions";
 import { PostflopDrillClient } from "../PostflopDrillClient";
+import { currentFullHand } from "../fullActions";
+import { FullDrillClient } from "../FullDrillClient";
 
 export const metadata = { title: "Drill · Drillhouse" };
 
@@ -23,7 +25,14 @@ export default async function DrillSessionPage({ params }: { params: Promise<{ i
     spotId, handClass, cards, actionId, bestActionId, grade, evLoss,
   }));
 
-  if (!session.reviewQueue && settingsFromParams(new URLSearchParams(session.settings)).game === "postflop") {
+  const game = session.reviewQueue ? "preflop" : settingsFromParams(new URLSearchParams(session.settings)).game;
+  if (game === "full") {
+    if (session.endedAt) redirect(`/session/${id}`);
+    const view = await currentFullHand(id);
+    return <FullDrillClient label={sessionLabel(session)} initialAnswers={answers} initial={view} />;
+  }
+
+  if (game === "postflop") {
     if (session.endedAt) redirect(`/session/${id}`);
     const view = await currentPostflopHand(id);
     return <PostflopDrillClient label={sessionLabel(session)} initialAnswers={answers} initial={view} />;

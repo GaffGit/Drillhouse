@@ -130,9 +130,13 @@ interface Props {
   label: string;
   initialAnswers: AnswerRecord[];
   initial: PostflopView;
+  /** Server action that grades a decision (the full-hand mode passes its own). */
+  answerAction?: (sessionId: number, actionId: string) => Promise<PostflopAnswer>;
+  /** Full-hand mode: called with the answers so far when the hand is over and Next is pressed. */
+  onHandOver?: (answers: AnswerRecord[]) => void;
 }
 
-export function PostflopDrillClient({ label, initialAnswers, initial }: Props) {
+export function PostflopDrillClient({ label, initialAnswers, initial, answerAction = answerPostflop, onHandOver }: Props) {
   const router = useRouter();
   const [view, setView] = useState(initial);
   const [result, setResult] = useState<PostflopAnswer | null>(null);
@@ -146,7 +150,7 @@ export function PostflopDrillClient({ label, initialAnswers, initial }: Props) {
     if (result || pending || !view.decision) return;
     startTransition(async () => {
       try {
-        const r = await answerPostflop(sessionId, actionId);
+        const r = await answerAction(sessionId, actionId);
         setResult(r);
         setAnswers((a) => [...a, {
           spotId: "", handClass: "", cards: view.heroCards, actionId, bestActionId: r.bestActionId, grade: r.grade, evLoss: r.evLoss,
@@ -155,7 +159,7 @@ export function PostflopDrillClient({ label, initialAnswers, initial }: Props) {
         setError(String(e));
       }
     });
-  }, [result, pending, view, sessionId]);
+  }, [result, pending, view, sessionId, answerAction]);
 
   /** Enter / button after a graded decision, or after a finished hand. */
   const next = useCallback(() => {
@@ -170,6 +174,10 @@ export function PostflopDrillClient({ label, initialAnswers, initial }: Props) {
       router.push(`/session/${sessionId}`);
       return;
     }
+    if (onHandOver) {
+      onHandOver(answers);
+      return;
+    }
     startTransition(async () => {
       try {
         setView(await nextPostflopHand(sessionId));
@@ -178,7 +186,7 @@ export function PostflopDrillClient({ label, initialAnswers, initial }: Props) {
         setError(String(e));
       }
     });
-  }, [pending, result, view, sessionId, router]);
+  }, [pending, result, view, sessionId, router, onHandOver, answers]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -258,6 +266,12 @@ export function PostflopDrillClient({ label, initialAnswers, initial }: Props) {
             </div>
           </div>
 
+          {shown.preflopNote && (
+            <div className="mb-1 flex gap-x-2 text-sm">
+              <span className="w-12 shrink-0 text-xs uppercase tracking-wide text-muted">pre</span>
+              <span>{shown.preflopNote}</span>
+            </div>
+          )}
           <ActionLog view={shown} />
         </>
       }

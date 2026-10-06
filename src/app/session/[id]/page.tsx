@@ -25,7 +25,8 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
 
   const answers = getAnswers(db, id);
   const summary = summarizeSession(answers);
-  const postflop = answers.some((a) => a.detail) || settingsFromParams(new URLSearchParams(session.settings)).game === "postflop";
+  // Postflop and full-hand sessions count finished hands; preflop sessions count answers.
+  const postflop = answers.some((a) => a.detail) || settingsFromParams(new URLSearchParams(session.settings)).game !== "preflop";
   // Postflop sessions count finished hands (several decisions each); preflop ones count answers.
   const progress = postflop && !session.reviewQueue ? session.handsDone : summary.hands;
   const done = session.endedAt !== null || progress >= session.handCount;

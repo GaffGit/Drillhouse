@@ -38,7 +38,7 @@ const REVIEW_SETTINGS = "review";
 /** Create a session from a settings query string and go to it. */
 export async function startSession(settingsQuery: string): Promise<void> {
   const settings = settingsFromParams(new URLSearchParams(settingsQuery));
-  if (settings.game === "postflop") {
+  if (settings.game === "postflop" || settings.game === "full") {
     if (!settings.potTypes.some((p) => { const db = getPostflopDb(p); return db && listFlops(db).length > 0; })) {
       throw new Error("No postflop solutions imported for these pot types yet");
     }

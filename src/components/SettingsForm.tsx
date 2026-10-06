@@ -73,7 +73,8 @@ export function SettingsForm({ initial, postflopFlops }: {
     }
   }, [initial]);
 
-  const postflop = s.game === "postflop";
+  // Full hands use the postflop options (pot types, side) since they end in a solved flop.
+  const postflop = s.game === "postflop" || s.game === "full";
   const readyPots = s.potTypes.filter((p) => (postflopFlops[p] ?? 0) > 0);
   const spotCount = postflop ? readyPots.length : matchingSpots(s).length;
 
@@ -103,9 +104,9 @@ export function SettingsForm({ initial, postflopFlops }: {
       }}
     >
       <Field label="Street">
-        {(["preflop", "postflop"] as Game[]).map((g) => (
+        {(["preflop", "postflop", "full"] as Game[]).map((g) => (
           <Chip key={g} on={s.game === g} onClick={() => setS({ ...s, game: g })}>
-            {g === "preflop" ? "Preflop" : "Postflop (single-raised pots)"}
+            {{ preflop: "Preflop", postflop: "Postflop", full: "Full hand (preflop → river)" }[g]}
           </Chip>
         ))}
       </Field>
@@ -202,7 +203,7 @@ export function SettingsForm({ initial, postflopFlops }: {
         <span className={`text-sm ${spotCount ? "text-muted" : "text-grade-blunder"}`}>
           {postflop
             ? spotCount
-              ? `${spotCount} pot type${spotCount === 1 ? "" : "s"} ready · hands play to showdown or a fold`
+              ? `${spotCount} pot type${spotCount === 1 ? "" : "s"} ready · ${s.game === "full" ? "preflop decision first, then the flop if it's a single-raised pot" : "hands play to showdown or a fold"}`
               : "None of the selected pot types has solved flops yet."
             : spotCount
               ? `${spotCount} spot${spotCount === 1 ? "" : "s"} selected`

@@ -5,7 +5,7 @@ import { ALL_SPOTS, SPOT_TYPES, type SpotDef, type SpotType } from "./tree";
 
 export const HAND_COUNTS = [10, 25, 50, 100] as const;
 
-export const GAMES = ["preflop", "postflop"] as const;
+export const GAMES = ["preflop", "postflop", "full"] as const;
 export type Game = (typeof GAMES)[number];
 
 export const HERO_SIDES = ["random", "raiser", "caller"] as const;

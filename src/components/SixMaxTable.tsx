@@ -35,6 +35,8 @@ export interface TableSeat {
   note?: string;
   /** Latest action, popped up as a bubble (the key restarts the animation). */
   bubble?: { label: string; color: string; key: string };
+  /** Animate this seat's cards into the muck even when `foldedMuck` is off (it just folded). */
+  muck?: boolean;
 }
 
 const pct = ([x, y]: [number, number]) => ({ left: `${x}%`, top: `${y}%` });
@@ -141,7 +143,7 @@ function CardSpot() {
   return <div className="h-20 w-14 rounded-md border border-dashed border-white/15 bg-black/10 sm:h-24 sm:w-16" />;
 }
 
-export function SixMaxTable({ seats, hero, heroCards, heroDim, board, potBb, dealKey, foldedMuck = true, silent = false }: {
+export function SixMaxTable({ seats, hero, heroCards, heroDim, board, potBb, dealKey, foldedMuck = true, silent = false, banner }: {
   /** All six seats, any order. */
   seats: TableSeat[];
   hero: Position;
@@ -157,6 +159,8 @@ export function SixMaxTable({ seats, hero, heroCards, heroDim, board, potBb, dea
   foldedMuck?: boolean;
   /** No sounds (a recap of a hand whose sounds already played). */
   silent?: boolean;
+  /** Replaces the pot label with a highlighted message, e.g. "BTN folds · You win 7.3bb". */
+  banner?: { title: string; detail?: string };
 }) {
   const heroIdx = POSITIONS.indexOf(hero);
   const placed = SLOTS.map((slot, k) => ({ slot, k, seat: seats.find((s) => s.pos === POSITIONS[(heroIdx + k) % 6])! }));
@@ -167,9 +171,16 @@ export function SixMaxTable({ seats, hero, heroCards, heroDim, board, potBb, dea
       <TableSurface className="absolute inset-x-[5%] inset-y-[9%]" />
 
       {/* pot above the board */}
-      <div className="absolute left-1/2 top-[27%] z-10 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/45 px-3 py-1 text-sm shadow-inner shadow-black/60 ring-1 ring-white/10">
-        Pot <span className="font-semibold text-accent">{fmtBb(potBb, 2)}bb</span>
-      </div>
+      {banner ? (
+        <div className="dh-pop absolute left-1/2 top-[25%] z-30 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-xl bg-black/75 px-4 py-1.5 text-center shadow-lg shadow-black/70 ring-2 ring-grade-correct/70">
+          <div className="text-sm font-bold text-text sm:text-base">{banner.title}</div>
+          {banner.detail && <div className="text-xs font-semibold text-grade-correct sm:text-sm">{banner.detail}</div>}
+        </div>
+      ) : (
+        <div className="absolute left-1/2 top-[27%] z-10 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/45 px-3 py-1 text-sm shadow-inner shadow-black/60 ring-1 ring-white/10">
+          Pot <span className="font-semibold text-accent">{fmtBb(potBb, 2)}bb</span>
+        </div>
+      )}
 
       {/* board in the middle */}
       <div className="absolute left-1/2 flex -translate-x-1/2 -translate-y-1/2 gap-1.5" style={{ top: `${BOARD_Y}%` }}>
@@ -189,7 +200,7 @@ export function SixMaxTable({ seats, hero, heroCards, heroDim, board, potBb, dea
         const place = slot[1] < 30 ? "left-1/2 top-full mt-1 -translate-x-1/2" : "-top-7 left-1/2 -translate-x-1/2";
         return (
           <div key={seat.pos}>
-            {seat.status !== "hero" && (seat.status !== "folded" || foldedMuck) && (
+            {seat.status !== "hero" && (seat.status !== "folded" || foldedMuck || seat.muck) && (
               // Top seat: little room above the pot, so its cards sit beside the nameplate.
               <SeatCards at={k === 3 ? [slot[0] + 10, slot[1] + 4] : toward(slot, 0.17, BOARD_Y)} cards={seat.cards} folded={seat.status === "folded"} />
             )}

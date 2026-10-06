@@ -11,6 +11,7 @@ import { SixMaxTable, type TableSeat } from "@/components/SixMaxTable";
 import { POSITIONS, type Position } from "@/poker/positions";
 import { CHIPS_PER_BB } from "@/poker/postflop";
 import { GradedResult } from "@/components/ResultPanel";
+import { PlayingCard } from "@/components/PlayingCard";
 import { answerPostflop, continuePostflop, nextPostflopHand, type PostflopAnswer, type PostflopView } from "./postflopActions";
 
 const KIND_STYLE: Record<string, { button: string }> = {
@@ -170,6 +171,11 @@ export function PostflopDrillClient({ label, initialAnswers, initial, answerActi
     return { label: result.rows.find((r) => r.id === id)!.label, delta: after - before, bet: after, folded: id === "f" };
   })() : undefined;
 
+  // The opponent folded: their cards go to the muck and the hero takes the pot (an uncalled bet
+  // comes back, so it isn't part of the winnings).
+  const villainFolded = shown.end?.folded === "villain";
+  const wonBb = t.potBb - Math.max(0, t.streetBetsBb[0] - t.streetBetsBb[1]);
+
   // Everyone except the two players folded preflop (the SB's blind is dead money in the pot).
   const tableSeats: TableSeat[] = POSITIONS.map((pos) => {
     if (pos === shown.heroPosition) {
@@ -177,6 +183,12 @@ export function PostflopDrillClient({ label, initialAnswers, initial, answerActi
         ? { label: heroMove.label, color: bubbleColor(heroMove.label), key: `hero-${answers.length}` }
         : lastAction?.who === "You" ? { label: lastAction.label, color: bubbleColor(lastAction.label), key: String(lastAction.key) } : undefined;
       return { pos, status: "hero", stackBb: t.stacksBb[0] - (heroMove?.delta ?? 0), betBb: heroMove?.bet ?? t.streetBetsBb[0], bubble };
+    }
+    if (pos === shown.villainPosition && villainFolded) {
+      return {
+        pos, status: "folded", stackBb: t.stacksBb[1], betBb: t.streetBetsBb[1], note: "Folded", muck: true, cards: { up: false },
+        bubble: { label: "Fold", color: "bg-act-fold", key: `fold-${shown.handNo}` },
+      };
     }
     if (pos === shown.villainPosition) {
       const bubble = lastAction && lastAction.who !== "You"
@@ -220,6 +232,7 @@ export function PostflopDrillClient({ label, initialAnswers, initial, answerActi
             potBb={t.potBb + (heroMove?.delta ?? 0)}
             dealKey={shown.handNo}
             foldedMuck={false}
+            banner={villainFolded ? { title: `${shown.villainPosition} folds`, detail: `You win ${fmtBb(wonBb, 2)}bb` } : undefined}
           />
 
           {shown.preflopNote && (
@@ -273,8 +286,22 @@ export function PostflopDrillClient({ label, initialAnswers, initial, answerActi
 
           {!result && shown.end && (
             <>
-              <div className="dh-pop rounded-xl border border-line bg-panel p-4">
-                <div className="text-lg font-semibold">{shown.end.text}</div>
+              <div className={`dh-pop rounded-xl border p-4 ${villainFolded ? "border-grade-correct/60 bg-grade-correct/10" : "border-line bg-panel"}`}>
+                {villainFolded ? (
+                  <>
+                    <div className="text-lg font-semibold">{shown.villainPosition} folds on the {shown.street}.</div>
+                    <p className="mt-1 text-sm">
+                      You win the pot: <span className="font-mono font-semibold text-grade-correct">{fmtBb(wonBb, 2)}bb</span>
+                    </p>
+                    <div className="mt-2 flex items-center gap-2 text-xs text-muted">
+                      They folded
+                      <PlayingCard card={shown.end.villainCards[0]} size="sm" />
+                      <PlayingCard card={shown.end.villainCards[1]} size="sm" />
+                    </div>
+                  </>
+                ) : (
+                  <div className="text-lg font-semibold">{shown.end.text}</div>
+                )}
                 {shown.end.heroHand && (
                   <p className="mt-1 text-sm text-muted">
                     You: <span className="text-text">{shown.end.heroHand}</span> · {shown.villainPosition}:{" "}

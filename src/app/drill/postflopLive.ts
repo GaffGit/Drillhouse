@@ -42,7 +42,11 @@ export interface PostflopView {
   preflopNote?: string;
   /** `forced`: the hero's only option (e.g. the BB must check to the raiser); not graded. */
   decision?: { actions: { id: string; label: string; kind: string }[]; situation: string; forced: boolean };
-  end?: { text: string; villainCards: [Card, Card]; heroHand?: string; villainHand?: string; sessionDone: boolean };
+  /** `folded`: who folded, when the hand ended on a fold. */
+  end?: {
+    text: string; villainCards: [Card, Card]; heroHand?: string; villainHand?: string; sessionDone: boolean;
+    folded?: "hero" | "villain";
+  };
 }
 
 export interface PostflopAnswer extends GradeResult {
@@ -144,7 +148,8 @@ export function toView(sessionId: number, handCount: number, live: LiveHand, ses
       villainHand = describeHand(evaluate([...board, ...comboCards(s.villainCombo)]));
       text = e.winner === "split" ? "Showdown: split pot." : e.winner === s.heroSide ? "Showdown: you win." : `Showdown: ${villain} wins.`;
     }
-    view.end = { text, villainCards: comboCards(s.villainCombo), heroHand, villainHand, sessionDone };
+    const folded = e.reason === "fold" ? (e.folder === s.heroSide ? "hero" : "villain") : undefined;
+    view.end = { text, villainCards: comboCards(s.villainCombo), heroHand, villainHand, sessionDone, ...(folded ? { folded } : {}) };
   }
   return view;
 }

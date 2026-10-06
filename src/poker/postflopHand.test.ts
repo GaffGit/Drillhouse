@@ -146,6 +146,10 @@ describe("playing a hand", () => {
     expect(state.tokens).toEqual(["x", "b36"]);
     expect(n).toBe(tree["x-b36"]);
     expect(state.log.map((l) => l.actor)).toEqual([0, 1]);
+    // ...or stop there when asked, so the UI can show it (no skipped flop).
+    const forced = advance(s, (p) => tree[p], seededRng(1), { stopAtForced: true });
+    expect(forced.state.tokens).toEqual([]);
+    expect(forced.node).toBe(tree[""]);
   });
 
   it("ends as off-tree when the hero's combo has left the range", () => {

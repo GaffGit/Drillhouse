@@ -11,7 +11,7 @@ import { SixMaxTable, type TableSeat } from "@/components/SixMaxTable";
 import { POSITIONS, type Position } from "@/poker/positions";
 import { CHIPS_PER_BB } from "@/poker/postflop";
 import { GradedResult } from "@/components/ResultPanel";
-import { answerPostflop, nextPostflopHand, type PostflopAnswer, type PostflopView } from "./postflopActions";
+import { answerPostflop, continuePostflop, nextPostflopHand, type PostflopAnswer, type PostflopView } from "./postflopActions";
 
 const KIND_STYLE: Record<string, { button: string }> = {
   fold: { button: "bg-act-fold/90 hover:bg-act-fold" },
@@ -54,11 +54,13 @@ interface Props {
   initial: PostflopView;
   /** Server action that grades a decision (the full-hand mode passes its own). */
   answerAction?: (sessionId: number, actionId: string) => Promise<PostflopAnswer>;
+  /** Server action that plays a forced (only) action without grading. */
+  continueAction?: (sessionId: number) => Promise<PostflopView>;
   /** Full-hand mode: called with the answers so far when the hand is over and Next is pressed. */
   onHandOver?: (answers: AnswerRecord[]) => void;
 }
 
-export function PostflopDrillClient({ label, initialAnswers, initial, answerAction = answerPostflop, onHandOver }: Props) {
+export function PostflopDrillClient({ label, initialAnswers, initial, answerAction = answerPostflop, continueAction = continuePostflop, onHandOver }: Props) {
   const router = useRouter();
   const [view, setView] = useState(initial);
   const [result, setResult] = useState<PostflopAnswer | null>(null);
@@ -70,6 +72,18 @@ export function PostflopDrillClient({ label, initialAnswers, initial, answerActi
 
   const answer = useCallback((actionId: string) => {
     if (result || pending || !view.decision) return;
+    if (view.decision.forced) {
+      // The only option (e.g. the BB checks to the raiser): play it, nothing to grade.
+      startTransition(async () => {
+        try {
+          setView(await continueAction(sessionId));
+          setError(null);
+        } catch (e) {
+          setError(String(e));
+        }
+      });
+      return;
+    }
     startTransition(async () => {
       try {
         const r = await answerAction(sessionId, actionId);
@@ -90,7 +104,7 @@ export function PostflopDrillClient({ label, initialAnswers, initial, answerActi
         setError(String(e));
       }
     });
-  }, [result, pending, view, sessionId, answerAction]);
+  }, [result, pending, view, sessionId, answerAction, continueAction]);
 
   /** Enter / button after a graded decision, or after a finished hand. */
   const next = useCallback(() => {
@@ -127,6 +141,11 @@ export function PostflopDrillClient({ label, initialAnswers, initial, answerActi
           e.preventDefault();
           next();
         }
+        return;
+      }
+      if (view.decision?.forced && (e.key === "Enter" || e.key === " ")) {
+        e.preventDefault();
+        answer(view.decision.actions[0]!.id);
         return;
       }
       const i = Number(e.key) - 1;
@@ -230,6 +249,9 @@ export function PostflopDrillClient({ label, initialAnswers, initial, answerActi
                   </button>
                 ))}
               </div>
+              {shown.decision.forced && (
+                <p className="mt-2 text-xs text-muted">Your only option here, so it isn&apos;t graded.</p>
+              )}
             </div>
           )}
 
@@ -267,7 +289,7 @@ export function PostflopDrillClient({ label, initialAnswers, initial, answerActi
           )}
 
           {error && <p className="text-sm text-grade-blunder">Error: {error}</p>}
-            <SessionLog answers={answers} />
+          <SessionLog answers={answers} />
         </>
       }
       mobileBar={showNext ? <NextButton onClick={next} disabled={pending}>{continueLabel}</NextButton> : undefined}

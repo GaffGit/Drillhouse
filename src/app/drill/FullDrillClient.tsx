@@ -14,7 +14,7 @@ import { RangeChart } from "@/components/RangeChart";
 import { SessionLog } from "@/components/SessionLog";
 import { ResultPanel } from "@/components/ResultPanel";
 import { describeSpot, spotTitle } from "@/components/spotText";
-import { answerFullPostflop, answerFullPreflop, nextFullHand, type FullPreflopAnswer, type FullView } from "./fullActions";
+import { answerFullPostflop, answerFullPreflop, continueFullPostflop, nextFullHand, type FullPreflopAnswer, type FullView } from "./fullActions";
 import { PostflopDrillClient } from "./PostflopDrillClient";
 
 const KEY_FOR: Record<ActionKind, string> = { fold: "f", call: "c", raise: "r" };
@@ -137,6 +137,7 @@ export function FullDrillClient({ label, initialAnswers, initial }: Props) {
         initialAnswers={answers}
         initial={view.view}
         answerAction={answerFullPostflop}
+        continueAction={continueFullPostflop}
         onHandOver={(a) => {
           setAnswers(a);
           dealNext();

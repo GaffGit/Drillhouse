@@ -8,7 +8,7 @@ import { settingsFromParams } from "@/poker/drillSettings";
 import { getDb } from "@/db/db";
 import { getSession } from "@/db/repo";
 import {
-  answerLive, availablePotTypes, flopsFor, liveHands, startLive, toView,
+  answerLive, availablePotTypes, continueLive, flopsFor, liveHands, startLive, toView,
   type PostflopAnswer, type PostflopView,
 } from "./postflopLive";
 
@@ -57,4 +57,10 @@ export async function nextPostflopHand(sessionId: number): Promise<PostflopView>
 export async function answerPostflop(sessionId: number, actionId: string): Promise<PostflopAnswer> {
   const { session } = await sessionFor(sessionId);
   return answerLive(sessionId, session.handCount, actionId);
+}
+
+/** Play a forced action (e.g. the BB's only option, check): not graded. */
+export async function continuePostflop(sessionId: number): Promise<PostflopView> {
+  const { session } = await sessionFor(sessionId);
+  return continueLive(sessionId, session.handCount);
 }

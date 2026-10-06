@@ -15,7 +15,7 @@ import { actionLabel, getSpot, openSize, type SpotDef } from "@/poker/tree";
 import { getDb } from "@/db/db";
 import { completeHand, getSession, recordAnswer } from "@/db/repo";
 import { getSolution } from "@/solutions/load";
-import { answerLive, availablePotTypes, flopsFor, liveHands, startLive, toView, type PostflopAnswer, type PostflopView } from "./postflopLive";
+import { answerLive, availablePotTypes, continueLive, flopsFor, liveHands, startLive, toView, type PostflopAnswer, type PostflopView } from "./postflopLive";
 
 /** What the full-hand client renders: a preflop decision, a postflop hand, or a finished hand. */
 export type FullView =
@@ -264,4 +264,10 @@ export async function answerFullPreflop(sessionId: number, actionId: string): Pr
 export async function answerFullPostflop(sessionId: number, actionId: string): Promise<PostflopAnswer> {
   const { session } = await sessionFor(sessionId);
   return answerLive(sessionId, session.handCount, actionId);
+}
+
+/** Play a forced postflop action (e.g. the BB's only option, check): not graded. */
+export async function continueFullPostflop(sessionId: number): Promise<PostflopView> {
+  const { session } = await sessionFor(sessionId);
+  return continueLive(sessionId, session.handCount);
 }

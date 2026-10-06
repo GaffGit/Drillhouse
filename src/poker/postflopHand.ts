@@ -216,15 +216,23 @@ export function applyAction(s: HandState, node: DecisionNode, action: string): H
  * Advance until it is the hero's turn or the hand is over: villain decisions are sampled.
  * Ends the hand as "off_tree" when the current player's combo has left the solved range.
  */
-export function advance(s: HandState, lookup: NodeLookup, rng: Rng): { state: HandState; node?: DecisionNode } {
+export function advance(
+  s: HandState,
+  lookup: NodeLookup,
+  rng: Rng,
+  /**
+   * Stop at the hero's one-option nodes too (e.g. the BB may only check to the raiser) so the UI
+   * can show them as a forced, ungraded click instead of skipping a street the user never saw.
+   */
+  opts: { stopAtForced?: boolean } = {},
+): { state: HandState; node?: DecisionNode } {
   let state = s;
   for (let guard = 0; guard < 50 && !state.end; guard++) {
     const node = lookup(pathKey(state.tokens));
     if (!node) return { state: { ...state, end: { reason: "off_tree" } } };
     const combo = node.actor === state.heroSide ? state.heroCombo : state.villainCombo;
     if (!node.combos.includes(combo)) return { state: { ...state, end: { reason: "off_tree" } } };
-    // A one-option node (e.g. the BB may only check to the raiser) is not a decision: play it.
-    if (node.actor === state.heroSide && node.actions.length > 1) return { state, node };
+    if (node.actor === state.heroSide && (node.actions.length > 1 || opts.stopAtForced)) return { state, node };
     state = applyAction(state, node, node.actions.length === 1 ? node.actions[0]! : sampleAction(node, combo, rng));
   }
   return { state };

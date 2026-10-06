@@ -45,6 +45,20 @@ describe("grading: the highest-EV action is correct", () => {
     expect(gradeAction({ call: { freq: 0.5, ev: 1.02 }, raise: { freq: 0.5, ev: 1.0 } }, "raise").grade).toBe("inaccuracy");
   });
 
+  it("an action GTO never plays (0%) is never correct", () => {
+    // The user's example: a 0% action with an EV tied with (or above) the played one.
+    const tie: HandStrategy = { fold: { freq: 0, ev: 0 }, call: { freq: 0, ev: -0.1 }, check: { freq: 1, ev: -0.1 } };
+    expect(gradeAction(tie, "call")).toMatchObject({ grade: "inaccuracy", bestActionId: "check" });
+    expect(gradeAction(tie, "check").grade).toBe("correct");
+    // Solver noise: the unplayed action's EV is slightly higher; the played action is still best.
+    const noisy: HandStrategy = { bet: { freq: 0.004, ev: 1.05 }, check: { freq: 0.996, ev: 1.0 } };
+    expect(bestAction(noisy)).toEqual({ id: "check", ev: 1.0 });
+    expect(gradeAction(noisy, "check")).toMatchObject({ grade: "correct", evLoss: 0 });
+    expect(gradeAction(noisy, "bet")).toMatchObject({ grade: "inaccuracy", evLoss: 0 });
+    // A 1% action is played, so it can still be correct.
+    expect(gradeAction({ x: { freq: 0.01, ev: 2 }, b: { freq: 0.99, ev: 2 } }, "x").grade).toBe("correct");
+  });
+
   it("respects a custom config", () => {
     const strict = { ...DEFAULT_GRADING, mistakeMaxLoss: 0.5 };
     expect(gradeAction(pureRaise, "call", strict).grade).toBe("blunder");

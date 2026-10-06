@@ -1,4 +1,4 @@
-import type { Grade, GradeResult } from "@/poker/grading";
+import { DEFAULT_GRADING, type Grade, type GradeResult } from "@/poker/grading";
 import { actionLabel, type SpotDef } from "@/poker/tree";
 import type { AnswerResult } from "@/app/drill/actions";
 import { fmtBb, fmtPct, fmtSignedBb } from "./format";
@@ -47,9 +47,12 @@ export function GradedResult({ result, rows, compact = false }: {
   // The highest-EV play decides the grade; GTO's most frequent play is extra information.
   const mainDiffers = result.mainActionId !== result.bestActionId;
 
+  const neverPlayed = wrong && result.chosenFreq < DEFAULT_GRADING.minPlayedFreq;
   const message = !wrong
     ? "That's the highest-EV play."
-    : `You lost ${fmtBb(result.evLoss, 2)}bb compared with the best play.`;
+    : neverPlayed
+      ? `GTO never plays this here (0%), so it isn't correct${result.evLoss >= 0.005 ? `: you lost ${fmtBb(result.evLoss, 2)}bb compared with the best play` : ""}.`
+      : `You lost ${fmtBb(result.evLoss, 2)}bb compared with the best play.`;
 
   return (
     // key on the action restarts the entrance animation for every answer

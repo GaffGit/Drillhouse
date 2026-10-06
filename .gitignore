@@ -7,3 +7,5 @@ data/app.db*
 .env*
 .DS_Store
 tools/gtopen/work/
+tools/postflop/work/
+tools/postflop/target/

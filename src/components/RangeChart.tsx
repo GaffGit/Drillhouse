@@ -70,18 +70,24 @@ export function RangeChart({ title, actions, chart, heroClass, chosenId, heroCom
         {ALL_HAND_CLASSES.map((cls) => {
           const c = chart[cls];
           const inRange = c && c.range > 0;
+          const isHero = cls === heroClass;
+          // The hero's own cell shows their exact combo (as in the result table), not the class average.
+          const freqs = isHero && heroCombo ? heroCombo.freqs : c?.freqs ?? [];
           let at = 0;
           const stops = inRange
-            ? c.freqs.map((f, i) => {
+            ? freqs.map((f, i) => {
                 const from = at;
                 at += f * 100;
                 return `${colors[i]} ${from}% ${at}%`;
               }).join(", ")
             : "";
-          const isHero = cls === heroClass;
-          const tip = inRange
-            ? `${cls}: ${actions.map((a, i) => `${a.label} ${fmtPct(c.freqs[i]!)}`).join(", ")}${c.range < 0.999 ? ` (${fmtPct(c.range)} of combos in range)` : ""}`
-            : `${cls}: not in range here`;
+          const mix = (fs: number[]) => actions.map((a, i) => `${a.label} ${fmtPct(fs[i]!)}`).join(", ");
+          const tip = isHero && heroCombo
+            ? `Your hand ${heroCombo.label}: ${mix(heroCombo.freqs)}${inRange && classDiffers ? `
+All ${cls} combos: ${mix(c.freqs)}` : ""}`
+            : inRange
+              ? `${cls}: ${mix(c.freqs)}${c.range < 0.999 ? ` (${fmtPct(c.range)} of combos in range)` : ""}`
+              : `${cls}: not in range here`;
           return (
             <div
               key={cls}
@@ -120,8 +126,8 @@ export function RangeChart({ title, actions, chart, heroClass, chosenId, heroCom
           </p>
           {hero && classDiffers && (
             <p>
-              All {heroClass} combos (the outlined cell): {freqLine(hero.freqs, false)}
-              <span className="block text-[11px] text-muted/80">Cells average every suit combination; your exact suits play differently on this board.</span>
+              All {heroClass} combos: {freqLine(hero.freqs, false)}
+              <span className="block text-[11px] text-muted/80">Other cells average every suit combination; your outlined cell shows your exact cards.</span>
             </p>
           )}
         </div>

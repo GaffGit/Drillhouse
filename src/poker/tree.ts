@@ -155,6 +155,46 @@ export function getSpot(id: string): SpotDef {
   return spot;
 }
 
+export interface LineStep {
+  pos: Position;
+  kind: "fold" | "raise";
+  to?: number;
+}
+
+const folds = (from: number, to: number): LineStep[] =>
+  POSITIONS.filter((p) => preflopOrder(p) >= from && preflopOrder(p) < to).map((pos) => ({ pos, kind: "fold" }));
+
+/** Every action from the start of the hand (after the blinds) until hero's decision. */
+export function spotLine(spot: SpotDef): LineStep[] {
+  const hero = preflopOrder(spot.hero);
+  if (spot.type === "rfi") return folds(0, hero);
+  const [open, three] = spot.history;
+  const opener = preflopOrder(open!.pos);
+  const raise = (h: { pos: Position; toBb: number }): LineStep => ({ pos: h.pos, kind: "raise", to: h.toBb });
+  if (spot.type === "vs_open") return [...folds(0, opener), raise(open!), ...folds(opener + 1, hero)];
+  // vs_3bet: hero opened, someone behind 3-bet, everyone after them folds back to hero.
+  const tb = preflopOrder(three!.pos);
+  return [...folds(0, opener), raise(open!), ...folds(opener + 1, tb), raise(three!), ...folds(tb + 1, POSITIONS.length)];
+}
+
+/**
+ * Seats after the first `steps` actions of `spotLine` (blinds already posted). With every step
+ * applied this equals `seatStates(spot)`, which the tests check for all spots.
+ */
+export function seatsAfter(spot: SpotDef, steps: number): SeatState[] {
+  const done = spotLine(spot).slice(0, steps);
+  return POSITIONS.map((pos) => {
+    const mine = done.filter((s) => s.pos === pos);
+    const last = mine.at(-1);
+    const raise = [...mine].reverse().find((s) => s.kind === "raise");
+    const betBb = raise?.to ?? BLINDS[pos];
+    if (pos === spot.hero) return { pos, status: "hero", betBb };
+    if (last?.kind === "fold") return { pos, status: "folded", betBb };
+    if (last?.kind === "raise") return { pos, status: "raised", betBb };
+    return { pos, status: "waiting", betBb };
+  });
+}
+
 export type SeatStatus = "hero" | "raised" | "folded" | "waiting";
 
 export interface SeatState {

@@ -8,6 +8,7 @@ import { fmtBb, fmtPct, fmtSignedBb } from "@/components/format";
 import { ChipStack } from "@/components/ChipStack";
 import { DealerButton } from "@/components/DealerButton";
 import { PlayingCard } from "@/components/PlayingCard";
+import { TableSurface } from "@/components/TableSurface";
 import { GRADE_STYLE } from "@/components/ResultPanel";
 import { answerPostflop, nextPostflopHand, type PostflopAnswer, type PostflopView } from "./postflopActions";
 
@@ -22,27 +23,58 @@ const KIND_STYLE: Record<string, { button: string; bar: string }> = {
 
 function CardBack() {
   return (
-    <div className="flex h-20 w-14 items-center justify-center rounded-md border-2 border-white/20 bg-[repeating-linear-gradient(45deg,#1f3a5f_0_6px,#24456f_6px_12px)] shadow-lg shadow-black/40 sm:h-24 sm:w-16" />
+    <div className="flex h-20 w-14 items-center justify-center rounded-md border-2 border-white/25 bg-[repeating-linear-gradient(45deg,#1f3a5f_0_6px,#2a4f80_6px_12px)] shadow-lg shadow-black/60 sm:h-24 sm:w-16" />
   );
 }
 
 function CardSlot() {
-  return <div className="h-20 w-14 rounded-md border border-dashed border-white/15 sm:h-24 sm:w-16" />;
+  return <div className="h-20 w-14 rounded-md border border-dashed border-white/15 bg-black/10 sm:h-24 sm:w-16" />;
 }
 
-function Seat({ name, stack, bet, cards, hidden, hero }: {
+/** Bubble colour for an action label from the log ("Fold", "Check", "Call 1.8bb", "Bet ..."). */
+function bubbleColor(label: string): string {
+  if (label.startsWith("Fold")) return "bg-act-fold";
+  if (label.startsWith("Check") || label.startsWith("Call")) return "bg-act-call";
+  return "bg-act-raise";
+}
+
+function Seat({ name, stack, bet, cards, hidden, hero, action, dealKey, chipFrom }: {
   name: string; stack: number; bet: number; cards: [Card, Card]; hidden: boolean; hero?: boolean;
+  /** Latest action by this player, shown as a popping bubble (key restarts the animation). */
+  action?: { label: string; key: number };
+  /** Changes on every new hand, so the hole cards are dealt again. */
+  dealKey: number;
+  /** Chips slide in from the seat: from above for the top seat, from below for the bottom. */
+  chipFrom: "above" | "below";
 }) {
+  const chips = bet ? (
+    <div key={bet} className="dh-chip-in" style={{ "--chip-from": chipFrom === "above" ? "-28px" : "28px" } as React.CSSProperties}>
+      <ChipStack bb={bet} />
+    </div>
+  ) : <div className="h-5" />;
   return (
     <div className="flex flex-col items-center gap-2">
-      <div className="flex gap-1.5">
-        {hidden ? <><CardBack /><CardBack /></> : <><PlayingCard card={cards[0]} /><PlayingCard card={cards[1]} /></>}
+      {chipFrom === "below" && chips}
+      <div key={dealKey} className="flex gap-1.5">
+        {hidden ? (
+          <><div className="dh-deal"><CardBack /></div><div className="dh-deal" style={{ animationDelay: "100ms" }}><CardBack /></div></>
+        ) : (
+          <><div className="dh-deal"><PlayingCard card={cards[0]} /></div><div className="dh-deal" style={{ animationDelay: "100ms" }}><PlayingCard card={cards[1]} /></div></>
+        )}
       </div>
-      <div className={`relative rounded-lg border px-3 py-1 text-center text-sm ${hero ? "border-accent bg-panel-2" : "border-line bg-panel"}`}>
+      <div className={`relative rounded-lg border px-3 py-1 text-center text-sm shadow-lg shadow-black/60 ${hero ? "border-accent bg-panel-2 ring-2 ring-accent/50" : "border-line bg-panel"}`}>
         <span className="font-semibold">{name}</span>
         <span className="ml-2 font-mono text-xs">{fmtBb(stack, 2)}bb</span>
+        {action && (
+          <div
+            key={action.key}
+            className={`dh-pop absolute right-full top-1/2 mr-2 -translate-y-1/2 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold text-white shadow-lg shadow-black/60 ${bubbleColor(action.label)}`}
+          >
+            {action.label}
+          </div>
+        )}
       </div>
-      {bet ? <ChipStack bb={bet} /> : <div className="h-5" />}
+      {chipFrom === "above" && chips}
     </div>
   );
 }
@@ -52,10 +84,19 @@ function Board({ view }: { view: PostflopView }) {
   return (
     <div className="flex flex-col items-center gap-2">
       <div className="flex gap-1.5">
-        {slots.map((i) => (view.board[i] ? <PlayingCard key={i} card={view.board[i]!} /> : <CardSlot key={i} />))}
+        {slots.map((i) => {
+          const card = view.board[i];
+          if (!card) return <CardSlot key={`slot-${i}`} />;
+          // Keyed by card: a newly dealt card mounts and flips in; the flop staggers.
+          return (
+            <div key={`${view.handNo}-${card}`} className="dh-flip" style={{ animationDelay: i < 3 ? `${250 + i * 120}ms` : "0ms" }}>
+              <PlayingCard card={card} />
+            </div>
+          );
+        })}
       </div>
-      <div className="rounded-full bg-black/30 px-3 py-1 text-sm">
-        Pot <span className="font-semibold">{fmtBb(view.table.potBb, 2)}bb</span>
+      <div className="rounded-full bg-black/45 px-3 py-1 text-sm shadow-inner shadow-black/60 ring-1 ring-white/10">
+        Pot <span className="font-semibold text-accent">{fmtBb(view.table.potBb, 2)}bb</span>
       </div>
     </div>
   );
@@ -200,6 +241,8 @@ export function PostflopDrillClient({ label, initialAnswers, initial }: Props) {
   // While a graded result is shown, `view` is still the table as it was at the decision.
   const shown = view;
   const t = shown.table;
+  const latest = shown.log.at(-1);
+  const lastAction = latest && { who: latest.who, label: latest.label, key: shown.log.length };
 
   return (
     <div>
@@ -218,21 +261,28 @@ export function PostflopDrillClient({ label, initialAnswers, initial }: Props) {
         </div>
       </div>
 
-      <div className="relative mx-auto my-4 flex max-w-3xl flex-col items-center gap-4 rounded-[48px] border-[10px] border-felt-rim bg-felt px-4 py-5 shadow-inner shadow-black/50">
+      <div className="relative mx-auto my-6 flex max-w-3xl flex-col items-center gap-4 px-6 py-8">
+        <TableSurface className="absolute inset-0" round="rounded-[64px]" />
         {/* Dealer button, always on the felt: beside the player on the button, or off to the side
             when the button folded preflop (CO vs BB, SB vs BB). */}
         <DealerButton
-          className={`absolute ${
+          className={`absolute z-10 ${
             shown.villainPosition === "BTN" ? "left-[calc(50%+5.5rem)] top-[22%]"
               : shown.heroPosition === "BTN" ? "left-[calc(50%+5.5rem)] top-[78%]"
                 : "left-[8%] top-1/2"
           } -translate-y-1/2`}
         />
-        <Seat name={shown.villainPosition} stack={t.stacksBb[1]} bet={t.streetBetsBb[1]}
-          cards={shown.end?.villainCards ?? shown.heroCards} hidden={!shown.end} />
-        <Board view={shown} />
-        <Seat name={`${shown.heroPosition} (you)`} stack={t.stacksBb[0]} bet={t.streetBetsBb[0]}
-          cards={shown.heroCards} hidden={false} hero />
+        <div className="relative z-10 flex flex-col items-center gap-4">
+          <Seat name={shown.villainPosition} stack={t.stacksBb[1]} bet={t.streetBetsBb[1]}
+            cards={shown.end?.villainCards ?? shown.heroCards} hidden={!shown.end}
+            action={lastAction && lastAction.who !== "You" ? lastAction : undefined}
+            dealKey={shown.handNo} chipFrom="above" />
+          <Board view={shown} />
+          <Seat name={`${shown.heroPosition} (you)`} stack={t.stacksBb[0]} bet={t.streetBetsBb[0]}
+            cards={shown.heroCards} hidden={false} hero
+            action={lastAction?.who === "You" ? lastAction : undefined}
+            dealKey={shown.handNo} chipFrom="below" />
+        </div>
       </div>
 
       <div className="mx-auto max-w-2xl space-y-4">

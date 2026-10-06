@@ -1,15 +1,22 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import type { Card } from "@/poker/cards";
 import { POSITIONS } from "@/poker/positions";
-import { STACK_BB, seatStates, type SeatState, type SpotDef } from "@/poker/tree";
+import { STACK_BB, seatsAfter, spotLine, type SeatState, type SpotDef } from "@/poker/tree";
 import { ChipStack } from "./ChipStack";
 import { DealerButton } from "./DealerButton";
 import { fmtBb } from "./format";
 import { PlayingCard } from "./PlayingCard";
+import { TableSurface } from "./TableSurface";
 
 // Seat anchors (% of table box), clockwise from hero at the bottom.
 const SLOTS: [number, number][] = [
   [50, 93], [8, 78], [8, 22], [50, 7], [92, 22], [92, 78],
 ];
+
+/** Delay between replayed actions, ms. */
+const STEP_MS = 420;
 
 /** Point `t` of the way from a seat towards the table centre, for bet chips. */
 function towardCentre([x, y]: [number, number], t: number): [number, number] {
@@ -30,13 +37,15 @@ function dealerSpot(slot: [number, number]): [number, number] {
   return [x + px * 5, y + py * 5];
 }
 
+const pct = ([x, y]: [number, number]) => ({ left: `${x}%`, top: `${y}%` });
+
 function Seat({ seat }: { seat: SeatState }) {
-  const base = "rounded-lg border px-3 py-1.5 text-center text-xs sm:text-sm min-w-16";
+  const base = "rounded-lg border px-3 py-1.5 text-center text-xs sm:text-sm min-w-16 transition-all duration-300 shadow-lg shadow-black/60";
   const style = {
     hero: "border-accent bg-panel-2 ring-2 ring-accent/60",
-    raised: "border-act-raise/70 bg-panel-2",
+    raised: "border-act-raise/80 bg-panel-2",
     waiting: "border-line bg-panel",
-    folded: "border-line bg-panel opacity-40",
+    folded: "border-line bg-panel opacity-40 grayscale",
   }[seat.status];
   return (
     <div className={`${base} ${style}`}>
@@ -49,50 +58,129 @@ function Seat({ seat }: { seat: SeatState }) {
   );
 }
 
+/** Two face-down cards in front of an opponent; they slide into the muck when it folds. */
+function OpponentCards({ slot, folded }: { slot: [number, number]; folded: boolean }) {
+  const at = towardCentre(slot, 0.2);
+  const style = {
+    ...pct(at),
+    "--muck-x": `${(50 - at[0]) * 4}px`,
+    "--muck-y": `${(50 - at[1]) * 2}px`,
+  } as React.CSSProperties;
+  return (
+    <div className={`absolute flex -translate-x-1/2 -translate-y-1/2 gap-0.5 ${folded ? "dh-muck" : ""}`} style={style}>
+      {[0, 1].map((i) => (
+        <div
+          key={i}
+          className="h-6 w-4 rounded-[3px] border border-white/30 bg-[repeating-linear-gradient(45deg,#1f3a5f_0_3px,#2a4f80_3px_6px)] shadow shadow-black/60 sm:h-8 sm:w-5"
+          style={{ rotate: `${i ? 8 : -8}deg` }}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Chips that slide from the seat to the betting line when they appear (or the amount grows). */
+function MovingChips({ from, to, bb }: { from: [number, number]; to: [number, number]; bb: number }) {
+  const [arrived, setArrived] = useState(false);
+  useEffect(() => {
+    // Two frames: paint at the seat first, then transition to the betting line.
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => setArrived(true));
+    });
+    return () => {
+      cancelAnimationFrame(outer);
+      cancelAnimationFrame(inner);
+    };
+  }, []);
+  return (
+    <div
+      className="absolute -translate-x-1/2 -translate-y-1/2 transition-[left,top,opacity] duration-500 ease-out"
+      style={{ ...pct(arrived ? to : from), opacity: arrived ? 1 : 0.3 }}
+    >
+      <ChipStack bb={bb} />
+    </div>
+  );
+}
+
+/**
+ * Six-max table. On mount it replays the action before hero's decision: blinds are in, then each
+ * player acts in turn with a bubble, folds muck their cards and raises slide chips in. Remount
+ * (via `key`) for every new hand.
+ */
 export function PokerTable({ spot, cards }: { spot: SpotDef; cards: [Card, Card] }) {
-  const seats = seatStates(spot);
+  const line = spotLine(spot);
+  const [step, setStep] = useState(0);
+
+  useEffect(() => {
+    if (step >= line.length) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      setStep(line.length);
+      return;
+    }
+    const t = setTimeout(() => setStep((s) => s + 1), step === 0 ? STEP_MS * 1.5 : STEP_MS);
+    return () => clearTimeout(t);
+  }, [step, line.length]);
+
+  const seats = seatsAfter(spot, step);
+  const last = step > 0 ? line[step - 1] : undefined;
+  const pot = seats.reduce((a, s) => a + s.betBb, 0);
   const heroIdx = POSITIONS.indexOf(spot.hero);
   const placed = SLOTS.map((slot, k) => ({ slot, seat: seats[(heroIdx + k) % seats.length]! }));
 
   return (
-    <div className="relative mx-auto my-4 aspect-[16/10] w-full max-w-3xl sm:aspect-[2/1]">
-      <div className="absolute inset-[10%] rounded-[999px] border-[10px] border-felt-rim bg-felt shadow-inner shadow-black/50" />
+    <div className="relative mx-auto my-6 aspect-[16/10] w-full max-w-3xl sm:aspect-[2/1]">
+      <TableSurface className="absolute inset-[9%]" />
 
-      <div className="absolute left-1/2 top-[35%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/30 px-3 py-1 text-sm">
-        Pot <span className="font-semibold">{fmtBb(spot.potBb)}bb</span>
+      <div className="absolute left-1/2 top-[35%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/45 px-3 py-1 text-sm shadow-inner shadow-black/60 ring-1 ring-white/10">
+        Pot <span className="font-semibold text-accent">{fmtBb(pot)}bb</span>
       </div>
 
-      <div className="absolute left-1/2 top-[55%] flex -translate-x-1/2 -translate-y-1/2 gap-2">
-        <PlayingCard card={cards[0]} />
-        <PlayingCard card={cards[1]} />
+      <div className="absolute left-1/2 top-[57%] flex -translate-x-1/2 -translate-y-1/2 gap-2">
+        <div className="dh-deal"><PlayingCard card={cards[0]} /></div>
+        <div className="dh-deal" style={{ animationDelay: "120ms" }}><PlayingCard card={cards[1]} /></div>
       </div>
 
-      {placed.map(({ slot, seat }) => {
-        const [bx, by] = towardCentre(slot, 0.42);
-        return (
-          <div key={seat.pos}>
-            <div
-              className="absolute -translate-x-1/2 -translate-y-1/2"
-              style={{ left: `${slot[0]}%`, top: `${slot[1]}%` }}
-            >
-              <Seat seat={seat} />
-            </div>
-            {seat.pos === "BTN" && (() => {
-              const [dx, dy] = dealerSpot(slot);
-              return (
-                <div className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${dx}%`, top: `${dy}%` }}>
-                  <DealerButton />
-                </div>
-              );
-            })()}
-            {seat.betBb > 0 && (
-              <div className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${bx}%`, top: `${by}%` }}>
-                <ChipStack bb={seat.betBb} />
+      {placed.map(({ slot, seat }) => (
+        <div key={seat.pos}>
+          {seat.status !== "hero" && <OpponentCards slot={slot} folded={seat.status === "folded"} />}
+
+          <div className="absolute -translate-x-1/2 -translate-y-1/2" style={pct(slot)}>
+            <Seat seat={seat} />
+            {last?.pos === seat.pos && (
+              <div
+                key={step}
+                className={`dh-pop absolute z-10 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold text-white shadow-lg shadow-black/60 ${
+                  // Top seats: below the box (stays on the table). Bottom seat: beside the box (its
+                  // chips sit right above it). Side seats: above the box.
+                  slot[1] < 30 ? "left-1/2 top-full mt-1 -translate-x-1/2"
+                    : slot[1] > 85 ? "left-full top-1/2 ml-2 -translate-y-1/2"
+                      : "-top-7 left-1/2 -translate-x-1/2"
+                } ${
+                  last.kind === "fold" ? "bg-act-fold" : "bg-act-raise"
+                }`}
+              >
+                {last.kind === "fold" ? "Fold" : `Raise ${fmtBb(last.to!)}bb`}
               </div>
             )}
           </div>
-        );
-      })}
+
+          {seat.pos === "BTN" && (
+            <div className="absolute -translate-x-1/2 -translate-y-1/2" style={pct(dealerSpot(slot))}>
+              <DealerButton />
+            </div>
+          )}
+
+          {seat.betBb > 0 && (
+            <MovingChips
+              key={`${seat.pos}-${seat.betBb}`}
+              from={towardCentre(slot, 0.08)}
+              to={towardCentre(slot, 0.42)}
+              bb={seat.betBb}
+            />
+          )}
+        </div>
+      ))}
     </div>
   );
 }

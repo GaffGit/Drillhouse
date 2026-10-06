@@ -4,24 +4,25 @@
   --font-sans: ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
 
-  --color-ink: #0e1116;
-  --color-panel: #161b22;
-  --color-panel-2: #1d242d;
-  --color-line: #2a333e;
-  --color-muted: #8b96a3;
-  --color-text: #e6edf3;
-  --color-felt: #12343b;
-  --color-felt-rim: #0b2227;
-  --color-accent: #f2b53a;
+  /* Dark, high-contrast palette */
+  --color-ink: #05070a;
+  --color-panel: #0d1117;
+  --color-panel-2: #151c25;
+  --color-line: #263240;
+  --color-muted: #9aa7b5;
+  --color-text: #f2f5f8;
+  --color-felt: #12544a;
+  --color-felt-rim: #1a120b;
+  --color-accent: #f5bb3d;
 
-  --color-grade-correct: #3fb27f;
-  --color-grade-inaccuracy: #d9c84a;
-  --color-grade-mistake: #e88a3a;
-  --color-grade-blunder: #e5534b;
+  --color-grade-correct: #3fcf8e;
+  --color-grade-inaccuracy: #e6d34f;
+  --color-grade-mistake: #f0913c;
+  --color-grade-blunder: #f0544c;
 
-  --color-act-fold: #6b7785;
-  --color-act-call: #3f8fd9;
-  --color-act-raise: #d9534f;
+  --color-act-fold: #5f6b78;
+  --color-act-call: #3b8fe6;
+  --color-act-raise: #e2504b;
 }
 
 html {
@@ -29,6 +30,61 @@ html {
 }
 
 body {
-  background: var(--color-ink);
+  background:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(40, 70, 90, 0.35), transparent 70%),
+    var(--color-ink);
+  background-attachment: fixed;
   color: var(--color-text);
+}
+
+/* ---- table animations ---- */
+
+/* Action bubbles ("Fold", "Raise 2.5bb") pop in over a seat. */
+@keyframes dh-pop {
+  0% { opacity: 0; scale: 0.6; }
+  60% { opacity: 1; scale: 1.12; }
+  100% { opacity: 1; scale: 1; }
+}
+.dh-pop { animation: dh-pop 0.35s ease-out both; }
+
+/* Hole cards dealt from above. */
+@keyframes dh-deal {
+  from { opacity: 0; translate: 0 -60px; rotate: -10deg; }
+  to { opacity: 1; translate: 0 0; rotate: 0deg; }
+}
+.dh-deal { animation: dh-deal 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+/* Folded cards slide toward the middle and vanish (into the muck). */
+@keyframes dh-muck {
+  to { opacity: 0; translate: var(--muck-x, 0) var(--muck-y, 0); scale: 0.5; rotate: 25deg; }
+}
+.dh-muck { animation: dh-muck 0.5s ease-in forwards; }
+
+/* Board cards flip in. */
+@keyframes dh-flip {
+  from { opacity: 0; rotate: y 90deg; scale: 0.9; }
+  to { opacity: 1; rotate: y 0deg; scale: 1; }
+}
+.dh-flip { animation: dh-flip 0.45s ease-out both; }
+
+/* Chips arriving from a seat when there is no room to slide them (postflop layout). */
+@keyframes dh-chip-in {
+  from { opacity: 0; translate: 0 var(--chip-from, -24px); scale: 0.7; }
+  to { opacity: 1; translate: 0 0; scale: 1; }
+}
+.dh-chip-in { animation: dh-chip-in 0.45s ease-out both; }
+
+/* Soft breathing glow under the table. */
+@keyframes dh-glow {
+  0%, 100% { opacity: 0.75; }
+  50% { opacity: 1; }
+}
+.dh-glow { animation: dh-glow 6s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
 }

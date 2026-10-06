@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isInPosition } from "./positions";
 import {
-  ALL_SPOTS, actionLabel, fourBetSize, getSpot, seatStates, threeBetSize,
+  ALL_SPOTS, actionLabel, fourBetSize, getSpot, seatStates, seatsAfter, spotLine, threeBetSize,
 } from "./tree";
 
 describe("positions", () => {
@@ -95,6 +95,19 @@ describe("sizing tree", () => {
     expect(seats.map((s) => [s.pos, s.status, s.betBb])).toEqual([
       ["UTG", "folded", 0], ["HJ", "folded", 0], ["CO", "hero", 2.5],
       ["BTN", "raised", 7.5], ["SB", "folded", 0.5], ["BB", "folded", 1],
+    ]);
+  });
+
+  it("replaying the action line step by step ends in the spot's seat states", () => {
+    for (const spot of ALL_SPOTS) {
+      const line = spotLine(spot);
+      expect(seatsAfter(spot, line.length)).toEqual(seatStates(spot));
+    }
+    // Before anyone acts only the blinds have chips in.
+    const start = seatsAfter(getSpot("vs_3bet__CO_vs_BTN"), 0);
+    expect(start.map((s) => [s.pos, s.status, s.betBb])).toEqual([
+      ["UTG", "waiting", 0], ["HJ", "waiting", 0], ["CO", "hero", 0],
+      ["BTN", "waiting", 0], ["SB", "waiting", 0.5], ["BB", "waiting", 1],
     ]);
   });
 

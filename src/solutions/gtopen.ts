@@ -1,9 +1,9 @@
 import { ALL_HAND_CLASSES, isHandClass } from "@/poker/handClass";
-import { BLINDS, POSITIONS, preflopOrder, type Position } from "@/poker/positions";
+import { BLINDS, POSITIONS } from "@/poker/positions";
 import { validateSolution, type SolutionFile } from "@/poker/solution";
 import {
   ALL_SPOTS, ALLIN_THRESHOLD, BLIND_THREE_BET_MULT, FOUR_BET_MULT, OPEN_BB, SB_OPEN_BB, STACK_BB,
-  THREE_BET_MULT, getSpot, type SpotDef,
+  THREE_BET_MULT, getSpot, spotLine, type SpotDef,
 } from "@/poker/tree";
 
 /**
@@ -37,27 +37,8 @@ export function gtopenConfig() {
   };
 }
 
-export interface LineStep {
-  pos: Position;
-  kind: "fold" | "raise";
-  to?: number;
-}
-
-const folds = (from: number, to: number): LineStep[] =>
-  POSITIONS.filter((p) => preflopOrder(p) >= from && preflopOrder(p) < to).map((pos) => ({ pos, kind: "fold" }));
-
-/** Every action from the start of the hand until hero's decision. */
-export function spotLine(spot: SpotDef): LineStep[] {
-  const hero = preflopOrder(spot.hero);
-  if (spot.type === "rfi") return folds(0, hero);
-  const [open, three] = spot.history;
-  const opener = preflopOrder(open!.pos);
-  const raise = (h: { pos: Position; toBb: number }): LineStep => ({ pos: h.pos, kind: "raise", to: h.toBb });
-  if (spot.type === "vs_open") return [...folds(0, opener), raise(open!), ...folds(opener + 1, hero)];
-  // vs_3bet: hero opened, someone behind 3-bet, everyone after them folds back to hero.
-  const tb = preflopOrder(three!.pos);
-  return [...folds(0, opener), raise(open!), ...folds(opener + 1, tb), raise(three!), ...folds(tb + 1, POSITIONS.length)];
-}
+// The action line to a spot lives in the poker module (the table replays it too).
+export { spotLine, type LineStep } from "@/poker/tree";
 
 export function buildJob(solve = { max_iterations: 3000, check_every: 50, target_gap: 0.005 }) {
   return {

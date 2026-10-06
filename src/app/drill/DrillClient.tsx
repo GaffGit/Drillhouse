@@ -135,7 +135,8 @@ export function DrillClient({ sessionId, label, handCount, initialAnswers, initi
         />
       </div>
 
-      <PokerTable spot={hand.spot} cards={hand.cards} />
+      {/* key: remount per hand so the table replays the action before your decision */}
+      <PokerTable key={`${hand.spot.id}-${hand.cards.join("")}-${answers.length - (result ? 1 : 0)}`} spot={hand.spot} cards={hand.cards} />
 
       <div className="mx-auto max-w-2xl space-y-4">
         {!result && (

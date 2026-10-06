@@ -26,15 +26,25 @@ export function threeBetSpotId(pot: PotType): string {
 }
 
 /**
- * Hero's hand class for the first decision: natural frequency, tilted toward hands GTO plays
- * (opens / defends) so most hands reach a decision worth practising. 25% floor keeps folds in.
+ * Full hands are mostly postflop practice (user's choice), so the deal leans hard toward hands
+ * that see a flop: share of other hands kept so preflop folds still come up now and then.
  */
-export function heroClassWeights(sol: Solution): number[] {
-  return ALL_HAND_CLASSES.map((cls) => comboCount(cls) * (sol.range[cls] ?? 1) * (0.25 + focusShare(sol.hands[cls]!, "continue")));
+export const HERO_FLOOR = 0.08;
+/** How often the BB holds a hand from its calling range (else any two cards, playing GTO). */
+export const BB_CALLS_SHARE = 0.85;
+
+/**
+ * Hero's hand class for the first decision: weighted by how often GTO takes the action that
+ * leads to a flop: opening as the raiser ("raise"), flatting as the BB ("call", not 3-betting).
+ */
+export function heroClassWeights(sol: Solution, side: FullSide): number[] {
+  const toFlop = side === "raiser" ? "raise" : "call";
+  return ALL_HAND_CLASSES.map((cls) =>
+    comboCount(cls) * (sol.range[cls] ?? 1) * (HERO_FLOOR + focusShare(sol.hands[cls]!, toFlop)));
 }
 
-export function dealHero(sol: Solution, rng: Rng): Combo {
-  const cls = ALL_HAND_CLASSES[pickWeighted(heroClassWeights(sol), rng)]!;
+export function dealHero(sol: Solution, side: FullSide, rng: Rng): Combo {
+  const cls = ALL_HAND_CLASSES[pickWeighted(heroClassWeights(sol, side), rng)]!;
   const [a, b] = dealCombo(cls, rng);
   return comboOf(a, b);
 }

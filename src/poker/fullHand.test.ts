@@ -20,13 +20,28 @@ describe("full hand", () => {
     expect(threeBetSpotId(btn)).toBe("vs_3bet__BTN_vs_BB");
   });
 
-  it("deals the hero mostly playable hands but still some folds", () => {
+  it("deals the hero mostly hands that go to the flop, with a few folds left", () => {
     const rng = seededRng(3);
     let played = 0;
-    for (let i = 0; i < 2000; i++) if (["AA", "KK"].includes(comboClass(dealHero(rfi, rng)))) played++;
-    // AA+KK are 12 of 1326 combos (~0.9%); the tilt makes them far more common, but not all.
-    expect(played / 2000).toBeGreaterThan(0.02);
-    expect(played / 2000).toBeLessThan(0.5);
+    for (let i = 0; i < 2000; i++) if (["AA", "KK"].includes(comboClass(dealHero(rfi, "raiser", rng)))) played++;
+    // AA+KK are 12 of 1326 combos; weighting by open frequency (floor 8%) makes them ~10%.
+    expect(played / 2000).toBeGreaterThan(0.05);
+    expect(played / 2000).toBeLessThan(0.2);
+  });
+
+  it("as the BB, leans toward calling hands rather than 3-bets", () => {
+    // AA 3-bets, KK calls, the rest folds.
+    const vsOpen = validateSolution(makeSolutionFile("vs_open__BB_vs_BTN", (cls) =>
+      cls === "AA" ? { fold: [0, 0], call: [0, 1], raise_10: [1, 2] }
+        : cls === "KK" ? { fold: [0, 0], call: [1, 1], raise_10: [0, 0] } : { fold: [1, 0], call: [0, -1], raise_10: [0, -2] }));
+    const rng = seededRng(8);
+    let kk = 0, aa = 0;
+    for (let i = 0; i < 4000; i++) {
+      const c = comboClass(dealHero(vsOpen, "caller", rng));
+      if (c === "KK") kk++;
+      if (c === "AA") aa++;
+    }
+    expect(kk).toBeGreaterThan(aa * 5);
   });
 
   it("draws the opener's hand from its range with card removal", () => {

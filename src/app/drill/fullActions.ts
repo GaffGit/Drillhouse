@@ -4,7 +4,7 @@ import type { Card } from "@/poker/cards";
 import { comboCards, comboClass, type Combo } from "@/poker/combos";
 import { settingsFromParams } from "@/poker/drillSettings";
 import {
-  dealHero, drawAny, drawFromSpot, firstSpotId, pickRunout, sampleResponse, threeBetSpotId, type FullSide,
+  BB_CALLS_SHARE, dealHero, drawAny, drawFromSpot, firstSpotId, pickRunout, sampleResponse, threeBetSpotId, type FullSide,
 } from "@/poker/fullHand";
 import { gradeAction, type GradeResult } from "@/poker/grading";
 import { getPotType, type PotType } from "@/poker/postflop";
@@ -153,11 +153,15 @@ async function dealNew(sessionId: number): Promise<FullView> {
   const pot = getPotType(pots[randInt(pots.length, rng)]!.id);
   const side: FullSide = settings.heroSide === "random" ? (randInt(2, rng) ? "raiser" : "caller") : settings.heroSide;
   const spotId = firstSpotId(pot, side);
-  const heroCombo = dealHero(getSolution(spotId), rng);
-  // The opponent: as raiser you face a BB holding anything; as the BB you face an actual open.
+  const heroCombo = dealHero(getSolution(spotId), side, rng);
+  // The opponent: as the BB facing your open it usually holds a calling hand (so the hand goes
+  // to the flop), otherwise any two cards playing plain GTO; as raiser it holds an actual open.
+  const dead = comboCards(heroCombo);
   const villainCombo = side === "raiser"
-    ? drawAny(comboCards(heroCombo), rng)
-    : drawFromSpot(getSolution(firstSpotId(pot, "raiser")), [getSpot(firstSpotId(pot, "raiser")).actions.at(-1)!.id], comboCards(heroCombo), rng);
+    ? rng() < BB_CALLS_SHARE
+      ? drawFromSpot(getSolution(firstSpotId(pot, "caller")), ["call"], dead, rng)
+      : drawAny(dead, rng)
+    : drawFromSpot(getSolution(firstSpotId(pot, "raiser")), [getSpot(firstSpotId(pot, "raiser")).actions.at(-1)!.id], dead, rng);
   const bets = side === "raiser"
     ? { hero: BLINDS[pot.raiser], villain: BLINDS[pot.caller] }
     : { hero: BLINDS[pot.caller], villain: openSize(pot.raiser) };

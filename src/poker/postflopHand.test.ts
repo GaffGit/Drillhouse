@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Card } from "./cards";
 import {
   actionLabel, advance, applyAction, boardOf, comboStrategy, dealSetup, drawCombo, isPostflopSpotId, newHand,
-  outcomeOf, postflopSpotId, postflopSpotTitle, sampleAction, situationOf, streetContributions, streetOf,
+  outcomeOf, postflopSpotId, postflopSpotTitle, sampleAction, situationOf, streetContributions, streetOf, totalContributions,
   type DecisionNode, type HandState,
 } from "./postflopHand";
 import { seededRng } from "./rng";
@@ -55,6 +55,12 @@ describe("postflop rules", () => {
     expect(streetContributions(["x", "b36", "r108"])).toEqual([5.4, 1.8]);
     expect(streetContributions(["x", "b36", "r108", "c"])).toEqual([5.4, 5.4]);
     expect(streetContributions(["x", "b36", "c", "Kd", "b55"])).toEqual([2.75, 0]);
+  });
+
+  it("sums contributions over the whole hand", () => {
+    expect(totalContributions([])).toEqual([0, 0]);
+    expect(totalContributions(["x", "b36", "c", "Kd", "b55", "c", "2c", "x", "b110"])).toEqual([1.8 + 2.75, 1.8 + 2.75 + 5.5]);
+    expect(totalContributions(["x", "b36", "r108", "f"])).toEqual([5.4, 1.8]);
   });
 
   it("labels actions in bb and % of pot", () => {

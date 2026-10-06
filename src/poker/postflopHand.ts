@@ -47,13 +47,35 @@ function streetTokens(tokens: readonly string[]): string[] {
  * OOP acts first on every street.
  */
 export function streetContributions(tokens: readonly string[]): [number, number] {
+  return segmentContributions(streetTokens(tokens));
+}
+
+function segmentContributions(street: readonly string[]): [number, number] {
   const put: [number, number] = [0, 0];
-  streetTokens(tokens).forEach((t, i) => {
+  street.forEach((t, i) => {
     const actor = i % 2;
     if (t === "c") put[actor] = put[1 - actor]!;
     else if (/^[bra]/.test(t)) put[actor] = Number(t.slice(1)) / CHIPS_PER_BB;
   });
   return put;
+}
+
+/** Everything each player [OOP, IP] has put in postflop over the whole hand, bb. */
+export function totalContributions(tokens: readonly string[]): [number, number] {
+  const total: [number, number] = [0, 0];
+  let segment: string[] = [];
+  const flush = () => {
+    const [a, b] = segmentContributions(segment);
+    total[0] += a;
+    total[1] += b;
+    segment = [];
+  };
+  for (const t of tokens) {
+    if (isCardToken(t)) flush();
+    else segment.push(t);
+  }
+  flush();
+  return total;
 }
 
 export type ActionOutcome ="continue" | "street_end" | "fold" | "allin_called";

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import type { Card } from "@/poker/cards";
 import { summarizeSession, type AnswerRecord } from "@/poker/session";
 import { fmtBb, fmtPct, fmtSignedBb } from "@/components/format";
+import { DealerButton } from "@/components/DealerButton";
 import { PlayingCard } from "@/components/PlayingCard";
 import { GRADE_STYLE } from "@/components/ResultPanel";
 import { answerPostflop, nextPostflopHand, type PostflopAnswer, type PostflopView } from "./postflopActions";
@@ -28,17 +29,18 @@ function CardSlot() {
   return <div className="h-20 w-14 rounded-md border border-dashed border-white/15 sm:h-24 sm:w-16" />;
 }
 
-function Seat({ name, stack, bet, cards, hidden, hero }: {
-  name: string; stack?: number; bet?: number; cards: [Card, Card]; hidden: boolean; hero?: boolean;
+function Seat({ name, position, stack, bet, cards, hidden, hero }: {
+  name: string; position: string; stack: number; bet: number; cards: [Card, Card]; hidden: boolean; hero?: boolean;
 }) {
   return (
     <div className="flex flex-col items-center gap-2">
       <div className="flex gap-1.5">
         {hidden ? <><CardBack /><CardBack /></> : <><PlayingCard card={cards[0]} /><PlayingCard card={cards[1]} /></>}
       </div>
-      <div className={`rounded-lg border px-3 py-1 text-center text-sm ${hero ? "border-accent bg-panel-2" : "border-line bg-panel"}`}>
+      <div className={`relative rounded-lg border px-3 py-1 text-center text-sm ${hero ? "border-accent bg-panel-2" : "border-line bg-panel"}`}>
         <span className="font-semibold">{name}</span>
-        {stack !== undefined && <span className="ml-2 font-mono text-xs text-muted">{fmtBb(stack, 1)}bb</span>}
+        <span className="ml-2 font-mono text-xs">{fmtBb(stack, 2)}bb</span>
+        {position === "BTN" && <DealerButton className="absolute -right-6 top-1/2 -translate-y-1/2" />}
       </div>
       {bet ? <div className="rounded-full bg-black/40 px-2 py-0.5 font-mono text-xs text-accent">{fmtBb(bet, 2)}</div> : <div className="h-5" />}
     </div>
@@ -52,11 +54,9 @@ function Board({ view }: { view: PostflopView }) {
       <div className="flex gap-1.5">
         {slots.map((i) => (view.board[i] ? <PlayingCard key={i} card={view.board[i]!} /> : <CardSlot key={i} />))}
       </div>
-      {view.table && (
-        <div className="rounded-full bg-black/30 px-3 py-1 text-sm">
-          Pot <span className="font-semibold">{fmtBb(view.table.potBb, 2)}bb</span>
-        </div>
-      )}
+      <div className="rounded-full bg-black/30 px-3 py-1 text-sm">
+        Pot <span className="font-semibold">{fmtBb(view.table.potBb, 2)}bb</span>
+      </div>
     </div>
   );
 }
@@ -219,9 +219,11 @@ export function PostflopDrillClient({ label, initialAnswers, initial }: Props) {
       </div>
 
       <div className="mx-auto my-4 flex max-w-3xl flex-col items-center gap-4 rounded-[48px] border-[10px] border-felt-rim bg-felt px-4 py-5 shadow-inner shadow-black/50">
-        <Seat name={shown.villainPosition} stack={t?.stacksBb[1]} bet={t?.streetBetsBb[1]} cards={shown.end?.villainCards ?? shown.heroCards} hidden={!shown.end} />
+        <Seat name={shown.villainPosition} position={shown.villainPosition} stack={t.stacksBb[1]} bet={t.streetBetsBb[1]}
+          cards={shown.end?.villainCards ?? shown.heroCards} hidden={!shown.end} />
         <Board view={shown} />
-        <Seat name={`${shown.heroPosition} (you)`} stack={t?.stacksBb[0]} bet={t?.streetBetsBb[0]} cards={shown.heroCards} hidden={false} hero />
+        <Seat name={`${shown.heroPosition} (you)`} position={shown.heroPosition} stack={t.stacksBb[0]} bet={t.streetBetsBb[0]}
+          cards={shown.heroCards} hidden={false} hero />
       </div>
 
       <div className="mx-auto max-w-2xl space-y-4">

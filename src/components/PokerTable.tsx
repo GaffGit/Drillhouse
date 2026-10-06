@@ -1,6 +1,7 @@
 import type { Card } from "@/poker/cards";
 import { POSITIONS } from "@/poker/positions";
-import { seatStates, type SeatState, type SpotDef } from "@/poker/tree";
+import { STACK_BB, seatStates, type SeatState, type SpotDef } from "@/poker/tree";
+import { DealerButton } from "./DealerButton";
 import { fmtBb } from "./format";
 import { PlayingCard } from "./PlayingCard";
 
@@ -25,6 +26,7 @@ function Seat({ seat }: { seat: SeatState }) {
   return (
     <div className={`${base} ${style}`}>
       <div className="font-semibold">{seat.pos}</div>
+      <div className="font-mono text-[10px] sm:text-xs">{fmtBb(STACK_BB - seat.betBb)}bb</div>
       <div className="text-[10px] text-muted sm:text-xs">
         {seat.status === "hero" ? "You" : seat.status === "folded" ? "Fold" : seat.status === "raised" ? "Raise" : " "}
       </div>
@@ -59,11 +61,7 @@ export function PokerTable({ spot, cards }: { spot: SpotDef; cards: [Card, Card]
               style={{ left: `${slot[0]}%`, top: `${slot[1]}%` }}
             >
               <Seat seat={seat} />
-              {seat.pos === "BTN" && (
-                <span className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-white text-[10px] font-bold text-ink">
-                  D
-                </span>
-              )}
+              {seat.pos === "BTN" && <DealerButton className="absolute -right-5 top-1/2 -translate-y-1/2" />}
             </div>
             {seat.betBb > 0 && (
               <div

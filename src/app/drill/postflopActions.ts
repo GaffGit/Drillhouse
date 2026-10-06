@@ -8,7 +8,7 @@ import { gradeAction, type GradeResult } from "@/poker/grading";
 import { getPotType, type PotType } from "@/poker/postflop";
 import {
   STREETS, actionKind, actionLabel, advance, applyAction, boardOf, comboStrategy, dealSetup, newHand, pathKey,
-  postflopSpotId, situationOf, streetContributions, streetOf, type DecisionNode, type HandState,
+  postflopSpotId, situationOf, streetContributions, streetOf, totalContributions, type DecisionNode, type HandState,
 } from "@/poker/postflopHand";
 import { defaultRng, randInt } from "@/poker/rng";
 import { pickWeighted } from "@/poker/sampling";
@@ -31,8 +31,8 @@ export interface PostflopView {
   board: Card[];
   heroCards: [Card, Card];
   street: (typeof STREETS)[number];
-  /** Pot, stacks behind and this street's bets [hero, villain] at the decision; absent once the hand is over. */
-  table?: { potBb: number; stacksBb: [number, number]; streetBetsBb: [number, number] };
+  /** Pot, stacks behind and this street's bets [hero, villain], from the actions so far. */
+  table: { potBb: number; stacksBb: [number, number]; streetBetsBb: [number, number] };
   log: { who: string; label: string; street: string }[];
   decision?: { actions: { id: string; label: string; kind: string }[]; situation: string };
   end?: { text: string; villainCards: [Card, Card]; heroHand?: string; villainHand?: string; sessionDone: boolean };
@@ -47,6 +47,7 @@ export interface PostflopAnswer extends GradeResult {
 interface LiveHand {
   handNo: number;
   potType: string;
+  startingPotBb: number;
   stackBb: number;
   state: HandState;
   /** The hero's pending decision, if any. */
@@ -83,7 +84,9 @@ function toView(sessionId: number, handCount: number, live: LiveHand, sessionDon
   const villain = heroPosition(pot, (1 - s.heroSide) as 0 | 1);
   const node = live.node;
   const villainSide = (1 - s.heroSide) as 0 | 1;
-  const street = streetContributions(s.tokens);
+  // Bets this street are only shown while the street is live (not after a showdown).
+  const street = s.end?.reason === "showdown" ? [0, 0] : streetContributions(s.tokens);
+  const total = totalContributions(s.tokens);
   const view: PostflopView = {
     sessionId,
     handNo: live.handNo,
@@ -96,14 +99,14 @@ function toView(sessionId: number, handCount: number, live: LiveHand, sessionDon
     board: boardOf(s),
     heroCards: comboCards(s.heroCombo),
     street: STREETS[Math.min(2, streetOf(s.tokens))]!,
+    table: {
+      potBb: live.startingPotBb + total[0] + total[1],
+      stacksBb: [live.stackBb - total[s.heroSide], live.stackBb - total[villainSide]],
+      streetBetsBb: [street[s.heroSide]!, street[villainSide]!],
+    },
     log: s.log.map((l) => ({ who: l.actor === s.heroSide ? "You" : villain, label: l.label, street: STREETS[l.street]! })),
   };
   if (node && !s.end) {
-    view.table = {
-      potBb: node.potBb,
-      stacksBb: [live.stackBb - node.betsBb[s.heroSide], live.stackBb - node.betsBb[villainSide]],
-      streetBetsBb: [street[s.heroSide], street[villainSide]],
-    };
     view.decision = {
       actions: node.actions.map((a) => ({ id: a, label: actionLabel(a, node), kind: actionKind(a) })),
       situation: situationOf(s.tokens),
@@ -152,7 +155,9 @@ async function dealNew(sessionId: number): Promise<PostflopView> {
       : (randInt(2, rng) as 0 | 1);
   const start = newHand(dealSetup(f, side, rng));
   const { state, node } = advance(start, lookupFor(pot.id, f.flop), rng);
-  const live: LiveHand = { handNo: session.handsDone + 1, potType: pot.id, stackBb: f.stackBb, state, node };
+  const live: LiveHand = {
+    handNo: session.handsDone + 1, potType: pot.id, startingPotBb: f.startingPotBb, stackBb: f.stackBb, state, node,
+  };
   hands.set(sessionId, live);
   if (state.end) return finishHand(sessionId, session.handCount, live);
   return toView(sessionId, session.handCount, live);

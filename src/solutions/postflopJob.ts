@@ -1,4 +1,4 @@
-import { getPotType, rangeString, rangeWeights, type PotType } from "@/poker/postflop";
+import { CHIPS_PER_BB, getPotType, rangeString, rangeWeights, type PotType } from "@/poker/postflop";
 import type { Solution } from "@/poker/solution";
 
 /**
@@ -6,9 +6,6 @@ import type { Solution } from "@/poker/solution";
  * Bet sizes use postflop-solver syntax: "33%" = third pot, "3x" = raise to 3x the bet, "a" = all-in.
  */
 export const POSTFLOP_SOLVER_COMMIT = "9d1509fe5077d019825f833eed04b16d342dfda1";
-
-/** Chips per big blind inside the solver (it works in integers): 0.05bb resolution. */
-export const CHIPS_PER_BB = 20;
 
 export const POSTFLOP_TREE = {
   flopBets: "33%, 75%",

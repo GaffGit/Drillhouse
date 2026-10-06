@@ -9,3 +9,4 @@ data/app.db*
 tools/gtopen/work/
 tools/postflop/work/
 tools/postflop/target/
+data/solutions/postflop/

@@ -3,6 +3,9 @@ import { BLINDS, isInPosition, type Position } from "./positions";
 import type { Solution } from "./solution";
 import { STACK_BB, openSize, raiseAction, rfiSpotId, vsOpenSpotId } from "./tree";
 
+/** The postflop solver works in integer chips: 20 per big blind (0.05bb resolution). */
+export const CHIPS_PER_BB = 20;
+
 /** A single-raised pot: `raiser` opened, the BB called, everyone else folded. */
 export interface PotType {
   id: string;

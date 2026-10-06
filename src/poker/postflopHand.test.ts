@@ -1,0 +1,117 @@
+import { describe, expect, it } from "vitest";
+import {
+  actionLabel, advance, applyAction, boardOf, comboStrategy, newHand, outcomeOf, sampleAction, streetOf,
+  type DecisionNode, type HandState,
+} from "./postflopHand";
+import { seededRng } from "./rng";
+
+// Hero is IP with AhAd; villain is OOP with 9s9h (flop As7h4d, runout Kd 2c).
+// Frequency arrays are [hero, villain]; EVs are synthetic ([i, 2i] for action i).
+const HERO = "AhAd";
+const VILLAIN = "9s9h";
+
+const node = (actor: 0 | 1, actions: string[], freqs: Record<string, number[]>, extra: Partial<DecisionNode> = {}): DecisionNode => ({
+  actor,
+  potBb: 5.5,
+  betsBb: [0, 0],
+  actions,
+  combos: [HERO, VILLAIN],
+  strategy: actions.map((a) => freqs[a] ?? [0, 0]),
+  ev: actions.map((_, i) => [i, 2 * i]),
+  ...extra,
+});
+
+const TREE: Record<string, DecisionNode> = {
+  "": node(0, ["x"], { x: [1, 1] }),
+  x: node(1, ["x", "b36"], { x: [0.5, 0.5], b36: [0.5, 0.5] }),
+  "x-b36": node(0, ["f", "c", "a1950"], { f: [0, 0], c: [1, 0], a1950: [0, 1] }),
+  "x-b36-a1950": node(1, ["f", "c"], { f: [0, 1], c: [1, 0] }),
+  "x-x-Kd": node(0, ["x", "b55"], { x: [1, 1], b55: [0, 0] }),
+  "x-x-Kd-x": node(1, ["x", "b55"], { x: [1, 1], b55: [0, 0] }),
+  "x-x-Kd-x-x-2c": node(0, ["x"], { x: [1, 1] }),
+  "x-x-Kd-x-x-2c-x": node(1, ["x"], { x: [1, 1] }),
+};
+const lookup = (p: string) => TREE[p];
+
+const start = (): HandState => newHand({ flop: "As7h4d", runout: ["Kd", "2c"], heroSide: 1, heroCombo: HERO, villainCombo: VILLAIN });
+
+describe("postflop rules", () => {
+  it("knows when a street ends", () => {
+    expect(outcomeOf([], "x")).toBe("continue");
+    expect(outcomeOf(["x"], "x")).toBe("street_end");
+    expect(outcomeOf(["x", "b36"], "c")).toBe("street_end");
+    expect(outcomeOf(["x", "b36"], "f")).toBe("fold");
+    expect(outcomeOf(["x", "b36", "a1950"], "c")).toBe("allin_called");
+    // A check on a new street only looks at that street's tokens.
+    expect(outcomeOf(["x", "x", "Kd"], "x")).toBe("continue");
+    expect(streetOf(["x", "x", "Kd", "x", "x", "2c"])).toBe(2);
+  });
+
+  it("labels actions in bb and % of pot", () => {
+    const n = { potBb: 5.5, betsBb: [0, 0] as [number, number], actor: 1 as const };
+    expect(actionLabel("b36", n)).toBe("Bet 1.8 (33%)");
+    expect(actionLabel("r108", n)).toBe("Raise to 5.4");
+    expect(actionLabel("a1950", n)).toBe("All-in 97.5");
+    expect(actionLabel("x", n)).toBe("Check");
+  });
+
+  it("reads one combo's strategy and samples from it", () => {
+    expect(comboStrategy(TREE["x-b36"]!, VILLAIN)).toEqual({ f: { freq: 0, ev: 0 }, c: { freq: 0, ev: 2 }, a1950: { freq: 1, ev: 4 } });
+    expect(comboStrategy(TREE["x-b36"]!, "2c2d")).toBeUndefined();
+    const rng = seededRng(1);
+    for (let i = 0; i < 50; i++) expect(sampleAction(TREE["x-b36"]!, VILLAIN, rng)).toBe("a1950");
+  });
+});
+
+describe("playing a hand", () => {
+  it("auto-plays the villain until the hero must act", () => {
+    const { state, node: n } = advance(start(), lookup, seededRng(1));
+    expect(state.tokens).toEqual(["x"]);
+    expect(n).toBe(TREE["x"]);
+    expect(state.log).toEqual([{ actor: 0, action: "x", label: "Check", street: 0 }]);
+  });
+
+  it("deals the turn after check-check and goes to showdown after the river", () => {
+    let { state } = advance(start(), lookup, seededRng(1));
+    state = applyAction(state, TREE["x"]!, "x");
+    expect(state.tokens).toEqual(["x", "x", "Kd"]);
+    expect(boardOf(state)).toEqual(["As", "7h", "4d", "Kd"]);
+    ({ state } = advance(state, lookup, seededRng(1)));
+    state = applyAction(state, TREE["x-x-Kd-x"]!, "x");
+    ({ state } = advance(state, lookup, seededRng(1)));
+    state = applyAction(state, TREE["x-x-Kd-x-x-2c-x"]!, "x");
+    expect(state.end).toEqual({ reason: "showdown", winner: 1, heroHand: "Three of a kind", villainHand: "Pair" });
+    expect(boardOf(state)).toEqual(["As", "7h", "4d", "Kd", "2c"]);
+  });
+
+  it("a fold ends the hand", () => {
+    let { state } = advance(start(), lookup, seededRng(1));
+    state = applyAction(state, TREE["x"]!, "b36");
+    ({ state } = advance(state, lookup, seededRng(1))); // villain jams (100%)
+    state = applyAction(state, TREE["x-b36-a1950"]!, "f");
+    expect(state.end).toEqual({ reason: "fold", folder: 1 });
+  });
+
+  it("a called all-in runs the board out to showdown", () => {
+    let { state, node: n } = advance(start(), lookup, seededRng(1));
+    state = applyAction(state, n!, "b36");
+    ({ state, node: n } = advance(state, lookup, seededRng(1)));
+    expect(state.tokens).toEqual(["x", "b36", "a1950"]);
+    state = applyAction(state, n!, "c");
+    expect(state.end).toMatchObject({ reason: "showdown", winner: 1 });
+  });
+
+  it("ends as off-tree when the hero's combo has left the range", () => {
+    const tree: Record<string, DecisionNode> = { ...TREE, x: { ...TREE["x"]!, combos: [VILLAIN], strategy: [[0.5], [0.5]], ev: [[0], [0]] } };
+    const { state, node: n } = advance(start(), (p) => tree[p], seededRng(1));
+    expect(n).toBeUndefined();
+    expect(state.end).toEqual({ reason: "off_tree" });
+  });
+
+  it("refuses actions after the hand is over or not on the menu", () => {
+    const { state } = advance(start(), lookup, seededRng(1));
+    expect(() => applyAction(state, TREE["x"]!, "b83")).toThrow(/not available/);
+    const over = applyAction(applyAction(state, TREE["x"]!, "b36"), TREE["x-b36"]!, "f");
+    expect(() => applyAction(over, TREE["x"]!, "x")).toThrow(/over/);
+  });
+});

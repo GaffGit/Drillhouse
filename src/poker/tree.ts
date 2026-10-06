@@ -1,4 +1,4 @@
-import { BLINDS, POSITIONS, isInPosition, preflopOrder, type Position } from "./positions";
+import { BLINDS, POSITIONS, preflopOrder, type Position } from "./positions";
 
 /**
  * The v1 preflop sizing tree: 6-max cash, 100bb, one size per decision.
@@ -7,9 +7,12 @@ import { BLINDS, POSITIONS, isInPosition, preflopOrder, type Position } from "./
 export const STACK_BB = 100;
 export const OPEN_BB = 2.5;
 export const SB_OPEN_BB = 3;
-export const THREE_BET_IP_MULT = 3;
-export const THREE_BET_OOP_MULT = 4;
+/** 3-bet multipliers depend on the 3-bettor's seat (GTOpen menus are per seat, not per matchup). */
+export const THREE_BET_MULT = 3;
+export const BLIND_THREE_BET_MULT = 4;
 export const FOUR_BET_MULT = 2.2;
+/** Raises to more than this share of the stack are jams: makes every 5-bet an all-in. */
+export const ALLIN_THRESHOLD = 0.35;
 
 export const SPOT_TYPES = ["rfi", "vs_open", "vs_3bet"] as const;
 export type SpotType = (typeof SPOT_TYPES)[number];
@@ -53,9 +56,9 @@ export interface SpotDef {
   actions: ActionDef[];
 }
 
-/** Round to the nearest 0.5bb, as sizes would be in practice. */
-function roundHalf(x: number): number {
-  return Math.round(x * 2) / 2;
+/** Strip float noise (2.2 * 12 = 26.400000000000002); sizes are exact multiples. */
+function clean(x: number): number {
+  return Math.round(x * 100) / 100;
 }
 
 export function openSize(opener: Position): number {
@@ -63,12 +66,12 @@ export function openSize(opener: Position): number {
 }
 
 export function threeBetSize(threeBettor: Position, opener: Position): number {
-  const mult = isInPosition(threeBettor, opener) ? THREE_BET_IP_MULT : THREE_BET_OOP_MULT;
-  return roundHalf(openSize(opener) * mult);
+  const mult = BLINDS[threeBettor] > 0 ? BLIND_THREE_BET_MULT : THREE_BET_MULT;
+  return clean(openSize(opener) * mult);
 }
 
 export function fourBetSize(threeBetBb: number): number {
-  return roundHalf(threeBetBb * FOUR_BET_MULT);
+  return clean(threeBetBb * FOUR_BET_MULT);
 }
 
 export function raiseAction(toBb: number): ActionDef {

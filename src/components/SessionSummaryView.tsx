@@ -98,7 +98,11 @@ export function MistakeList({ mistakes }: { mistakes: AnswerRecord[] }) {
     <ul className="space-y-2">
       {mistakes.map((m, i) => {
         const spot = getSpot(m.spotId);
-        const label = (id: string) => actionLabel(spot.actions.find((a) => a.id === id)!, spot);
+        // Old answers can reference sizes the tree no longer has: show the raw id then.
+        const label = (id: string) => {
+          const a = spot.actions.find((x) => x.id === id);
+          return a ? actionLabel(a, spot) : id;
+        };
         const g = GRADE_STYLE[m.grade];
         return (
           <li key={i} className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-panel p-2.5">

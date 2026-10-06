@@ -11,6 +11,7 @@ import { ALL_HAND_CLASSES, comboCount, handKind, type HandClass } from "../src/p
 import { isInPosition, type Position } from "../src/poker/positions";
 import { validateSolution, type SolutionFile } from "../src/poker/solution";
 import { ALL_SPOTS, type SpotDef } from "../src/poker/tree";
+import { serializeSolution } from "../src/solutions/serialize";
 
 const OUT_DIR = path.resolve(import.meta.dirname, "../data/solutions/preflop");
 
@@ -139,21 +140,12 @@ function rfiRange(hero: Position): Record<HandClass, number> {
   return out;
 }
 
-/** JSON with one hand per line: readable diffs without a 3000-line file. */
-function serialize(file: SolutionFile): string {
-  const { hands, range, ...head } = file;
-  const lines = Object.entries(hands).map(([cls, s]) => `    ${JSON.stringify(cls)}: ${JSON.stringify(s)}`);
-  const headJson = JSON.stringify(head, null, 2).slice(0, -2);
-  const rangeJson = range ? `,\n  "range": ${JSON.stringify(range)}` : "";
-  return `${headJson}${rangeJson},\n  "hands": {\n${lines.join(",\n")}\n  }\n}\n`;
-}
-
 mkdirSync(OUT_DIR, { recursive: true });
 for (const f of readdirSync(OUT_DIR)) if (f.endsWith(".json")) rmSync(path.join(OUT_DIR, f));
 
 for (const spot of ALL_SPOTS) {
   const file = buildFile(spot, spot.type === "vs_3bet" ? rfiRange(spot.hero) : undefined);
-  const text = serialize(file);
+  const text = serializeSolution(file);
   validateSolution(JSON.parse(text), spot.id); // never write a file the app would reject
   writeFileSync(path.join(OUT_DIR, `${spot.id}.json`), text);
 }

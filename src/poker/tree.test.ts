@@ -24,17 +24,17 @@ describe("sizing tree", () => {
     expect(count("vs_3bet")).toBe(15);
   });
 
-  it("3-bets 3x in position and 4x out of position", () => {
+  it("3-bets 3x from non-blinds and 4x from the blinds", () => {
     expect(threeBetSize("BTN", "CO")).toBe(7.5);
     expect(threeBetSize("SB", "BTN")).toBe(10);
     expect(threeBetSize("BB", "CO")).toBe(10);
-    expect(threeBetSize("BB", "SB")).toBe(9);
+    expect(threeBetSize("BB", "SB")).toBe(12);
   });
 
-  it("4-bets 2.2x rounded to 0.5bb", () => {
+  it("4-bets exactly 2.2x, without float noise", () => {
     expect(fourBetSize(7.5)).toBe(16.5);
     expect(fourBetSize(10)).toBe(22);
-    expect(fourBetSize(9)).toBe(20);
+    expect(fourBetSize(12)).toBe(26.4);
   });
 
   it("RFI: folded to hero, fold or open", () => {
@@ -56,7 +56,7 @@ describe("sizing tree", () => {
     expect(bb.potBb).toBe(4);
     expect(bb.heroInBb).toBe(1);
     expect(bb.toCallBb).toBe(2);
-    expect(bb.actions.map((a) => a.id)).toEqual(["fold", "call", "raise_9"]);
+    expect(bb.actions.map((a) => a.id)).toEqual(["fold", "call", "raise_12"]);
   });
 
   it("vs 3-bet: hero is the opener facing a 3-bet", () => {

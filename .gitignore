@@ -6,3 +6,4 @@ next-env.d.ts
 data/app.db*
 .env*
 .DS_Store
+tools/gtopen/work/

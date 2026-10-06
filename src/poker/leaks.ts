@@ -167,10 +167,10 @@ export function focusFor(type: LeakType): "continue" | "fold" | "raise" | "call"
 export function practiceSettings(leak: Pick<LeakStat, "type" | "context" | "positions" | "potTypes">): DrillSettings {
   const [game, a, b] = leak.context.split("|");
   if (game === "post") {
-    // Practised as full hands (the standalone postflop mode is hidden for now).
+    // Practised in postflop mode: every hand plays to the river, so turn/river leaks come up too.
     return {
       ...DEFAULT_SETTINGS,
-      game: "full",
+      game: "postflop",
       potTypes: leak.potTypes.length ? leak.potTypes : DEFAULT_SETTINGS.potTypes,
       heroSide: b === "raiser" ? "raiser" : "caller",
       handCount: 10,

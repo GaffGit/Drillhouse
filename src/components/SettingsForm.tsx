@@ -13,10 +13,6 @@ import { SPOT_TYPES, SPOT_TYPE_LABELS } from "@/poker/tree";
 
 const STORAGE_KEY = "drillhouse.settings";
 
-/** The standalone postflop mode is hidden in the form: old saved settings/links open as full hands. */
-function withoutPostflop(s: DrillSettings): DrillSettings {
-  return s.game === "postflop" ? { ...s, game: "full" } : s;
-}
 
 const FOCUS_TEXT: Record<string, string> = {
   continue: "hands GTO continues with",
@@ -65,14 +61,14 @@ export function SettingsForm({ initial, postflopFlops }: {
   /** Imported flops per postflop pot type id (0 = not solved yet). */
   postflopFlops: Record<string, number>;
 }) {
-  const [s, setS] = useState<DrillSettings>(withoutPostflop(initial ?? DEFAULT_SETTINGS));
+  const [s, setS] = useState<DrillSettings>(initial ?? DEFAULT_SETTINGS);
   const [starting, startTransition] = useTransition();
 
   useEffect(() => {
     if (initial) return;
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) setS(withoutPostflop(settingsFromParams(new URLSearchParams(saved))));
+      if (saved) setS(settingsFromParams(new URLSearchParams(saved)));
     } catch {
       // storage unavailable: keep defaults
     }
@@ -109,10 +105,9 @@ export function SettingsForm({ initial, postflopFlops }: {
       }}
     >
       <Field label="Street">
-        {/* The standalone "postflop" mode is hidden for now (full hands cover it); its code remains. */}
-        {(["preflop", "full"] as Game[]).map((g) => (
+        {(["preflop", "postflop", "full"] as Game[]).map((g) => (
           <Chip key={g} on={s.game === g} onClick={() => setS({ ...s, game: g })}>
-            {{ preflop: "Preflop", postflop: "Postflop", full: "Full hand (preflop → river)" }[g]}
+            {{ preflop: "Preflop", postflop: "Postflop (flop → river)", full: "Full hand (preflop → river)" }[g]}
           </Chip>
         ))}
       </Field>
@@ -209,7 +204,7 @@ export function SettingsForm({ initial, postflopFlops }: {
         <span className={`text-sm ${spotCount ? "text-muted" : "text-grade-blunder"}`}>
           {postflop
             ? spotCount
-              ? `${spotCount} pot type${spotCount === 1 ? "" : "s"} ready · ${s.game === "full" ? "preflop decision first, then the flop if it's a single-raised pot" : "hands play to showdown or a fold"}`
+              ? `${spotCount} pot type${spotCount === 1 ? "" : "s"} ready · ${s.game === "full" ? "preflop decision first, then the flop if it's a single-raised pot" : "every hand plays to the river"}`
               : "None of the selected pot types has solved flops yet."
             : spotCount
               ? `${spotCount} spot${spotCount === 1 ? "" : "s"} selected`

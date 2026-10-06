@@ -224,7 +224,7 @@ export function advance(
    * Stop at the hero's one-option nodes too (e.g. the BB may only check to the raiser) so the UI
    * can show them as a forced, ungraded click instead of skipping a street the user never saw.
    */
-  opts: { stopAtForced?: boolean } = {},
+  opts: { stopAtForced?: boolean; toRiver?: boolean } = {},
 ): { state: HandState; node?: DecisionNode } {
   let state = s;
   for (let guard = 0; guard < 50 && !state.end; guard++) {
@@ -233,9 +233,70 @@ export function advance(
     const combo = node.actor === state.heroSide ? state.heroCombo : state.villainCombo;
     if (!node.combos.includes(combo)) return { state: { ...state, end: { reason: "off_tree" } } };
     if (node.actor === state.heroSide && (node.actions.length > 1 || opts.stopAtForced)) return { state, node };
+    if (node.actions.length > 1 && opts.toRiver) {
+      const r = villainToRiver(state, node, lookup, rng);
+      if (r) {
+        state = applyAction(r.state, node, r.action);
+        continue;
+      }
+    }
     state = applyAction(state, node, node.actions.length === 1 ? node.actions[0]! : sampleAction(node, combo, rng));
   }
   return { state };
+}
+
+// ---- "to the river" practice (postflop mode): hands never end early ----
+
+/** Whether the hero can keep playing at the next node: their combo is there with a non-fold option. */
+function heroContinues(state: HandState, lookup: NodeLookup): boolean {
+  if (state.end) return state.end.reason !== "fold";
+  const next = lookup(pathKey(state.tokens));
+  if (!next) return false;
+  if (next.actor !== state.heroSide) return true;
+  const s = comboStrategy(next, state.heroCombo);
+  return Boolean(s && next.actions.some((a) => a !== "f" && s[a]!.freq > 0));
+}
+
+/**
+ * The opponent's move when every hand should reach the river: never a fold, and only moves after
+ * which the hero still has a solved way to continue. If the opponent's (hidden) hand would never
+ * take any of those moves, it is swapped for a hand from their range here that does (weighted by
+ * how often each combo takes them), so their cards stay consistent with the line.
+ * Undefined when no such move exists (then the normal sampling applies).
+ */
+export function villainToRiver(
+  state: HandState, node: DecisionNode, lookup: NodeLookup, rng: Rng,
+): { state: HandState; action: string } | undefined {
+  const ok = node.actions.filter((a) => a !== "f" && heroContinues(applyAction(state, node, a), lookup));
+  if (!ok.length) return undefined;
+  const weightOf = (c: Combo) => {
+    const s = comboStrategy(node, c);
+    return s ? ok.reduce((t, a) => t + s[a]!.freq, 0) : 0;
+  };
+  let next = state;
+  if (weightOf(state.villainCombo) <= 0) {
+    const dead = new Set<Card>([...flopCards(state.flop), ...state.runout, ...comboCards(state.heroCombo)]);
+    const cands = node.combos.filter((c) => !comboCards(c).some((x) => dead.has(x)));
+    const w = cands.map(weightOf);
+    if (!w.some((x) => x > 0)) return undefined;
+    next = { ...state, villainCombo: cands[pickWeighted(w, rng)]! };
+  }
+  const s = comboStrategy(node, next.villainCombo)!;
+  return { state: next, action: ok[pickWeighted(ok.map((a) => s[a]!.freq), rng)]! };
+}
+
+/**
+ * The hero's move that the hand continues with when every hand should reach the river: the chosen
+ * one if it keeps the hand going on the solved tree, else `preferred` (the graded best move), else
+ * the highest-EV move the hero's hand does take that isn't a fold.
+ */
+export function heroToRiver(node: DecisionNode, combo: Combo, chosen: string, preferred: string): string {
+  const s = comboStrategy(node, combo);
+  if (!s) return chosen;
+  const keeps = (a: string) => a !== "f" && (s[a]?.freq ?? 0) > 0;
+  if (keeps(chosen)) return chosen;
+  if (keeps(preferred)) return preferred;
+  return node.actions.filter(keeps).sort((a, b) => s[b]!.ev - s[a]!.ev)[0] ?? chosen;
 }
 
 export function newHand(setup: HandSetup): HandState {

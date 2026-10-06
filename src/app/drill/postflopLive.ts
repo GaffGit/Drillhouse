@@ -5,7 +5,7 @@ import { describeTexture, flopCards, texture } from "@/poker/flops";
 import { gradeAction, type GradeResult } from "@/poker/grading";
 import { getPotType, type PotType } from "@/poker/postflop";
 import {
-  STREETS, actionKind, actionLabel, advance, applyAction, boardOf, comboStrategy, newHand, nodeChart, pathKey,
+  STREETS, actionKind, actionLabel, advance, applyAction, boardOf, comboStrategy, heroToRiver, newHand, nodeChart, pathKey,
   postflopSpotId, situationOf, streetContributions, streetOf, totalContributions,
   type DecisionNode, type HandSetup, type HandState,
 } from "@/poker/postflopHand";
@@ -55,6 +55,8 @@ export interface PostflopAnswer extends GradeResult {
   /** This decision's strategy by hand class (averaged over combos), for the 13x13 chart. */
   chart: Record<string, ChartCell>;
   heroClass: string;
+  /** River mode: the move the hand continued with when yours would have ended it (label). */
+  continuedWith?: { id: string; label: string };
   view: PostflopView;
 }
 
@@ -67,6 +69,8 @@ export interface LiveHand {
   /** The hero's pending decision, if any. */
   node?: DecisionNode;
   preflopNote?: string;
+  /** Postflop practice: every hand plays to the river (no folds, no leaving the solved tree). */
+  toRiver?: boolean;
 }
 
 const g = globalThis as { __drillhouseHands?: Map<number, LiveHand> };
@@ -159,14 +163,28 @@ export function finishHand(sessionId: number, handCount: number, live: LiveHand)
   return toView(sessionId, handCount, live, done);
 }
 
+/** Whether the hero's hand has a solved, non-fold way on from this node. */
+function canContinue(node: DecisionNode, combo: Combo): boolean {
+  const s = comboStrategy(node, combo);
+  return Boolean(s && node.actions.some((a) => a !== "f" && s[a]!.freq > 0));
+}
+
 /** Start a postflop hand from a fixed setup (cards + runout already chosen) and store it. */
 export function startLive(
   sessionId: number, handCount: number, handNo: number, potType: string, flop: FlopRow, setup: HandSetup,
-  preflopNote?: string,
+  preflopNote?: string, toRiver = false,
+  /** River mode: deals another setup when this one can't get past the first decision. */
+  redeal?: () => HandSetup,
 ): PostflopView {
-  const { state, node } = advance(newHand(setup), lookupFor(potType, flop.flop), defaultRng, { stopAtForced: true });
+  const lookup = lookupFor(potType, flop.flop);
+  let { state, node } = advance(newHand(setup), lookup, defaultRng, { stopAtForced: true, toRiver });
+  // E.g. the raiser bets its whole range and the hero's hand only ever folds: deal another hand
+  // (nothing has been shown yet).
+  for (let i = 0; toRiver && redeal && i < 30 && (state.end || (node && !canContinue(node, state.heroCombo))); i++) {
+    ({ state, node } = advance(newHand(redeal()), lookup, defaultRng, { stopAtForced: true, toRiver }));
+  }
   const live: LiveHand = {
-    handNo, potType, startingPotBb: flop.startingPotBb, stackBb: flop.stackBb, state, node, preflopNote,
+    handNo, potType, startingPotBb: flop.startingPotBb, stackBb: flop.stackBb, state, node, preflopNote, toRiver,
   };
   liveHands.set(sessionId, live);
   return state.end ? finishHand(sessionId, handCount, live) : toView(sessionId, handCount, live);
@@ -208,13 +226,20 @@ export function answerLive(sessionId: number, handCount: number, actionId: strin
   }, strategy, { perHand: false });
 
   const rows = node.actions.map((a) => ({ id: a, label: labels[a]!, kind: actionKind(a), freq: strategy[a]!.freq, ev: strategy[a]!.ev }));
-  let state = applyAction(s, node, actionId);
+  // River mode: a fold (or a line GTO never takes with this hand) is graded, then the hand goes on.
+  const played = live.toRiver ? heroToRiver(node, s.heroCombo, actionId, graded.bestActionId) : actionId;
+  let state = applyAction(s, node, played);
   let next: DecisionNode | undefined;
-  if (!state.end) ({ state, node: next } = advance(state, lookupFor(live.potType, s.flop), defaultRng, { stopAtForced: true }));
+  if (!state.end) {
+    ({ state, node: next } = advance(state, lookupFor(live.potType, s.flop), defaultRng, { stopAtForced: true, toRiver: live.toRiver }));
+  }
   const updated: LiveHand = { ...live, state, node: next };
   liveHands.set(sessionId, updated);
   const view = state.end ? finishHand(sessionId, handCount, updated) : toView(sessionId, handCount, updated);
-  return { ...graded, actionId, rows, chart: nodeChart(node, boardOf(s)), heroClass: comboClass(s.heroCombo as Combo), view };
+  return {
+    ...graded, actionId, rows, chart: nodeChart(node, boardOf(s)), heroClass: comboClass(s.heroCombo as Combo), view,
+    ...(played !== actionId ? { continuedWith: { id: played, label: labels[played]! } } : {}),
+  };
 }
 
 /** Play the hero's forced (only) action: not graded or recorded; the hand moves on. */
@@ -224,7 +249,9 @@ export function continueLive(sessionId: number, handCount: number): PostflopView
   if (live.node.actions.length !== 1) throw new Error("Not a forced action");
   let state = applyAction(live.state, live.node, live.node.actions[0]!);
   let next: DecisionNode | undefined;
-  if (!state.end) ({ state, node: next } = advance(state, lookupFor(live.potType, live.state.flop), defaultRng, { stopAtForced: true }));
+  if (!state.end) {
+    ({ state, node: next } = advance(state, lookupFor(live.potType, live.state.flop), defaultRng, { stopAtForced: true, toRiver: live.toRiver }));
+  }
   const updated: LiveHand = { ...live, state, node: next };
   liveHands.set(sessionId, updated);
   return state.end ? finishHand(sessionId, handCount, updated) : toView(sessionId, handCount, updated);

@@ -165,7 +165,8 @@ export function PostflopDrillClient({ label, initialAnswers, initial, answerActi
 
   // After answering, show the hero's own move on the table: bubble, chips, pot and stack.
   const heroMove = result ? (() => {
-    const id = result.actionId;
+    // River mode may continue with a different move than the one you picked (e.g. instead of a fold).
+    const id = result.continuedWith?.id ?? result.actionId;
     const before = t.streetBetsBb[0];
     const after = id === "f" || id === "x" ? before : id === "c" ? t.streetBetsBb[1] : Number(id.slice(1)) / CHIPS_PER_BB;
     return { label: result.rows.find((r) => r.id === id)!.label, delta: after - before, bet: after, folded: id === "f" };
@@ -271,6 +272,12 @@ export function PostflopDrillClient({ label, initialAnswers, initial, answerActi
           {result && (
             <>
               <GradedResult result={result} rows={result.rows} compact />
+              {result.continuedWith && (
+                <p className="rounded-lg border border-line bg-panel px-3 py-2 text-xs text-muted">
+                  Every hand plays to the river here, so the hand continues as if you played{" "}
+                  <span className="font-semibold text-text">{result.continuedWith.label}</span>.
+                </p>
+              )}
               <div className="hidden md:block">
                 <NextButton onClick={next}>{continueLabel}</NextButton>
               </div>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Card } from "./cards";
 import {
-  actionLabel, advance, nodeChart, applyAction, boardOf, comboStrategy, dealSetup, drawCombo, isPostflopSpotId, newHand,
+  actionLabel, advance, heroToRiver, nodeChart, applyAction, villainToRiver, boardOf, comboStrategy, dealSetup, drawCombo, isPostflopSpotId, newHand,
   outcomeOf, postflopSpotId, postflopSpotTitle, sampleAction, situationOf, streetContributions, streetOf, totalContributions,
   type DecisionNode, type HandState,
 } from "./postflopHand";
@@ -194,5 +194,49 @@ describe("playing a hand", () => {
     expect(() => applyAction(state, TREE["x"]!, "b83")).toThrow(/not available/);
     const over = applyAction(applyAction(state, TREE["x"]!, "b36"), TREE["x-b36"]!, "f");
     expect(() => applyAction(over, TREE["x"]!, "x")).toThrow(/over/);
+  });
+});
+
+describe("to the river (postflop practice)", () => {
+  // Villain (OOP) faces the hero's flop bet: 9s9h always folds, QsQh always calls.
+  const QQ = "QsQh";
+  const v = (actions: string[], strat: number[][], combos = [VILLAIN, QQ]): DecisionNode =>
+    ({ actor: 0, potBb: 5.5, betsBb: [0, 0], actions, combos, strategy: strat, ev: actions.map(() => combos.map(() => 0)) });
+  const T: Record<string, DecisionNode> = {
+    "x-b36": v(["f", "c"], [[1, 0], [0, 1]]),
+    "x-b36-c-Kd": v(["x"], [[1, 1]], [QQ]),
+  };
+  const look = (p: string) => T[p];
+  const atBet = (): HandState => ({ ...start(), tokens: ["x", "b36"] });
+
+  it("the opponent never folds: a folding hand is swapped for one that continues", () => {
+    const r = villainToRiver(atBet(), T["x-b36"]!, look, seededRng(1))!;
+    expect(r.action).toBe("c");
+    expect(r.state.villainCombo).toBe(QQ);
+    const { state } = advance(atBet(), look, seededRng(1), { toRiver: true });
+    expect(state.end?.reason).not.toBe("fold");
+    expect(state.villainCombo).toBe(QQ);
+    // Without the option the same spot ends with the fold.
+    expect(advance(atBet(), look, seededRng(1)).state.end).toEqual({ reason: "fold", folder: 0 });
+  });
+
+  it("keeps the opponent's hand when it already continues", () => {
+    const r = villainToRiver({ ...atBet(), villainCombo: QQ }, T["x-b36"]!, look, seededRng(2))!;
+    expect(r).toMatchObject({ action: "c", state: { villainCombo: QQ } });
+  });
+
+  it("no continuing line at all: falls back to normal play", () => {
+    const dead: Record<string, DecisionNode> = { "x-b36": v(["f", "c"], [[1, 1], [0, 0]]) };
+    expect(villainToRiver(atBet(), dead["x-b36"]!, (p) => dead[p], seededRng(1))).toBeUndefined();
+  });
+
+  it("the hero's fold or never-played move is replaced by a continuing one", () => {
+    const n: DecisionNode = {
+      actor: 1, potBb: 9, betsBb: [1.8, 0], actions: ["f", "c", "r90"], combos: [HERO],
+      strategy: [[0.6], [0.4], [0]], ev: [[0], [1], [3]],
+    };
+    expect(heroToRiver(n, HERO, "c", "c")).toBe("c"); // already continues
+    expect(heroToRiver(n, HERO, "f", "c")).toBe("c"); // fold -> the best move
+    expect(heroToRiver(n, HERO, "r90", "f")).toBe("c"); // 0% raise, best is fold -> the move it does take
   });
 });

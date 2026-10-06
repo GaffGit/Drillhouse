@@ -1,6 +1,7 @@
 "use server";
 
 import { getPotType } from "@/poker/postflop";
+import { fmtBb } from "@/components/format";
 import { dealSetup } from "@/poker/postflopHand";
 import { defaultRng, randInt } from "@/poker/rng";
 import { pickWeighted } from "@/poker/sampling";
@@ -35,7 +36,9 @@ async function dealNew(sessionId: number): Promise<PostflopView> {
   const side: 0 | 1 = settings.heroSide === "raiser" ? raiserSide
     : settings.heroSide === "caller" ? ((1 - raiserSide) as 0 | 1)
       : (randInt(2, rng) as 0 | 1);
-  return startLive(sessionId, session.handCount, session.handsDone + 1, pot.id, f, dealSetup(f, side, rng));
+  const note = `${pot.raiser} opens, ${pot.caller} calls: ${fmtBb(f.startingPotBb)}bb pot. Every hand plays to the river.`;
+  return startLive(sessionId, session.handCount, session.handsDone + 1, pot.id, f, dealSetup(f, side, rng), note, true,
+    () => dealSetup(f, side, rng));
 }
 
 /** Current hand for this session (dealing one if needed, e.g. after a refresh). */

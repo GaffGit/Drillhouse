@@ -13,6 +13,11 @@ import { SPOT_TYPES, SPOT_TYPE_LABELS } from "@/poker/tree";
 
 const STORAGE_KEY = "drillhouse.settings";
 
+/** The standalone postflop mode is hidden in the form: old saved settings/links open as full hands. */
+function withoutPostflop(s: DrillSettings): DrillSettings {
+  return s.game === "postflop" ? { ...s, game: "full" } : s;
+}
+
 const FOCUS_TEXT: Record<string, string> = {
   continue: "hands GTO continues with",
   fold: "hands GTO folds",
@@ -60,14 +65,14 @@ export function SettingsForm({ initial, postflopFlops }: {
   /** Imported flops per postflop pot type id (0 = not solved yet). */
   postflopFlops: Record<string, number>;
 }) {
-  const [s, setS] = useState<DrillSettings>(initial ?? DEFAULT_SETTINGS);
+  const [s, setS] = useState<DrillSettings>(withoutPostflop(initial ?? DEFAULT_SETTINGS));
   const [starting, startTransition] = useTransition();
 
   useEffect(() => {
     if (initial) return;
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) setS(settingsFromParams(new URLSearchParams(saved)));
+      if (saved) setS(withoutPostflop(settingsFromParams(new URLSearchParams(saved))));
     } catch {
       // storage unavailable: keep defaults
     }
@@ -104,7 +109,8 @@ export function SettingsForm({ initial, postflopFlops }: {
       }}
     >
       <Field label="Street">
-        {(["preflop", "postflop", "full"] as Game[]).map((g) => (
+        {/* The standalone "postflop" mode is hidden for now (full hands cover it); its code remains. */}
+        {(["preflop", "full"] as Game[]).map((g) => (
           <Chip key={g} on={s.game === g} onClick={() => setS({ ...s, game: g })}>
             {{ preflop: "Preflop", postflop: "Postflop", full: "Full hand (preflop → river)" }[g]}
           </Chip>

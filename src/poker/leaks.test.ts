@@ -93,7 +93,7 @@ describe("practice focus", () => {
     expect(practiceSettings({ type: "overfold", context: "pre|vs_3bet", positions: ["CO", "BTN"], potTypes: [] }))
       .toMatchObject({ game: "preflop", spotTypes: ["vs_3bet"], positions: ["CO", "BTN"], focus: "continue", mode: "weighted" });
     expect(practiceSettings({ type: "overbluff", context: "post|river|caller", positions: ["BB"], potTypes: ["srp_CO_vs_BB"] }))
-      .toMatchObject({ game: "postflop", potTypes: ["srp_CO_vs_BB"], heroSide: "caller" });
+      .toMatchObject({ game: "full", potTypes: ["srp_CO_vs_BB"], heroSide: "caller" });
   });
 
   it("maps leaks to the hands worth practising", () => {

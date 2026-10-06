@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { startSession } from "@/app/drill/actions";
 import {
   DEFAULT_SETTINGS, HAND_COUNTS, matchingSpots, settingsFromParams, settingsToParams, type DrillSettings,
 } from "@/poker/drillSettings";
@@ -47,8 +47,8 @@ function Field({ label, children, extra }: { label: string; children: React.Reac
 
 /** `initial` comes from the URL (e.g. "Change settings"); otherwise the last-used settings are restored. */
 export function SettingsForm({ initial }: { initial: DrillSettings | null }) {
-  const router = useRouter();
   const [s, setS] = useState<DrillSettings>(initial ?? DEFAULT_SETTINGS);
+  const [starting, startTransition] = useTransition();
 
   useEffect(() => {
     if (initial) return;
@@ -69,7 +69,8 @@ export function SettingsForm({ initial }: { initial: DrillSettings | null }) {
     } catch {
       // not fatal
     }
-    router.push(`/drill?${query}`);
+    // Creates the session row, then redirects to /drill/<id>.
+    startTransition(() => startSession(query));
   }
 
   const allNone = (all: boolean, apply: (on: boolean) => void) => (
@@ -139,10 +140,10 @@ export function SettingsForm({ initial }: { initial: DrillSettings | null }) {
         </span>
         <button
           type="submit"
-          disabled={!spotCount}
+          disabled={!spotCount || starting}
           className="rounded-md bg-accent px-6 py-2.5 font-semibold text-ink hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          Start session
+          {starting ? "Starting…" : "Start session"}
         </button>
       </div>
     </form>

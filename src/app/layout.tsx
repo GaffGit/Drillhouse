@@ -16,7 +16,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <Link href="/" className="font-semibold tracking-tight">
               Drill<span className="text-accent">house</span>
             </Link>
-            <Link href="/drill" className="text-sm text-muted hover:text-text">Drill</Link>
+            <Link href="/" className="text-sm text-muted hover:text-text">New session</Link>
+            <Link href="/history" className="text-sm text-muted hover:text-text">History</Link>
           </nav>
         </header>
         <main className="mx-auto max-w-5xl px-4 py-6">{children}</main>

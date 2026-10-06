@@ -10,7 +10,7 @@ const pureRaise: HandStrategy = {
 
 describe("grading: the highest-EV action is correct", () => {
   it("finds the highest-EV and the most frequent action", () => {
-    expect(bestAction(pureRaise)).toEqual({ id: "raise", ev: 2.0 });
+    expect(bestAction(pureRaise)).toMatchObject({ id: "raise", ev: 2.0, byFreq: false });
     expect(mainAction({ a: { freq: 0.3, ev: 1 }, b: { freq: 0.7, ev: 0 } })).toEqual({ id: "b", freq: 0.7 });
   });
 
@@ -52,11 +52,30 @@ describe("grading: the highest-EV action is correct", () => {
     expect(gradeAction(tie, "check").grade).toBe("correct");
     // Solver noise: the unplayed action's EV is slightly higher; the played action is still best.
     const noisy: HandStrategy = { bet: { freq: 0.004, ev: 1.05 }, check: { freq: 0.996, ev: 1.0 } };
-    expect(bestAction(noisy)).toEqual({ id: "check", ev: 1.0 });
+    expect(bestAction(noisy)).toMatchObject({ id: "check", ev: 1.0 });
     expect(gradeAction(noisy, "check")).toMatchObject({ grade: "correct", evLoss: 0 });
     expect(gradeAction(noisy, "bet")).toMatchObject({ grade: "inaccuracy", evLoss: 0 });
-    // A 1% action is played, so it can still be correct.
-    expect(gradeAction({ x: { freq: 0.01, ev: 2 }, b: { freq: 0.99, ev: 2 } }, "x").grade).toBe("correct");
+    // A 1% action is played: it can be best when no much more frequent play is close in EV.
+    expect(gradeAction({ x: { freq: 0.01, ev: 2.5 }, b: { freq: 0.99, ev: 2 } }, "x").grade).toBe("correct");
+  });
+
+  it("close EVs, far-apart frequencies: the frequent play is correct, the rare one an inaccuracy", () => {
+    // Rare bet 0.05bb above a 90% check: the check is correct.
+    const s: HandStrategy = { x: { freq: 0.9, ev: 2.0 }, b: { freq: 0.1, ev: 2.05 } };
+    expect(gradeAction(s, "x")).toMatchObject({ grade: "correct", evLoss: 0, bestActionId: "x", byFreq: true });
+    expect(gradeAction(s, "b")).toMatchObject({ grade: "inaccuracy", evLoss: 0, bestActionId: "x" });
+    // Equal EVs, 80% vs 20%: same.
+    const eq: HandStrategy = { c: { freq: 0.8, ev: 1 }, r: { freq: 0.2, ev: 1 } };
+    expect(gradeAction(eq, "c").grade).toBe("correct");
+    expect(gradeAction(eq, "r").grade).toBe("inaccuracy");
+    // Gap under 50 points (60/40): both stay correct when tied.
+    const mix: HandStrategy = { c: { freq: 0.6, ev: 1 }, r: { freq: 0.4, ev: 1 } };
+    expect(gradeAction(mix, "r").grade).toBe("correct");
+    expect(gradeAction(mix, "c").grade).toBe("correct");
+    // EV gap over 0.1bb: highest EV wins regardless of frequency.
+    const far: HandStrategy = { x: { freq: 0.9, ev: 2.0 }, b: { freq: 0.1, ev: 2.15 } };
+    expect(gradeAction(far, "b")).toMatchObject({ grade: "correct", byFreq: false });
+    expect(gradeAction(far, "x").grade).toBe("inaccuracy");
   });
 
   it("respects a custom config", () => {

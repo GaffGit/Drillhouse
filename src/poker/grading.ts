@@ -7,13 +7,20 @@ export type Grade = (typeof GRADES)[number];
  * Grading (user's rules, 2026-10-06): the highest-EV action that GTO actually plays is the correct
  * move. An action GTO never plays (shown as 0%) is never correct, even if its EV looks as good
  * (solver EVs of unplayed actions are noisy). Any other action is at best an inaccuracy, graded by
- * how much EV it gives up. Beyond "played at all", GTO frequency does not decide it.
+ * how much EV it gives up.
+ * Frequency tiebreak (user's rule): when played actions are close in EV (within `closeEvBb`) but far
+ * apart in frequency (`freqGap`, e.g. 80% vs 10%), the frequent one is correct and the rare one is
+ * an inaccuracy, even if its EV is marginally higher.
  */
 export interface GradingConfig {
   /** Actions within this many bb of the best EV also count as best (storage rounding: 0.01bb). */
   evTieTolerance: number;
   /** Actions below this frequency count as "GTO never plays this" (displayed as 0%). */
   minPlayedFreq: number;
+  /** EV window (bb) inside which a much more frequent action beats a slightly higher-EV one. */
+  closeEvBb: number;
+  /** Frequency lead (0-1) that makes an action "much more frequent". */
+  freqGap: number;
   inaccuracyMaxLoss: number;
   mistakeMaxLoss: number;
 }
@@ -21,6 +28,8 @@ export interface GradingConfig {
 export const DEFAULT_GRADING: GradingConfig = {
   evTieTolerance: 0.01,
   minPlayedFreq: 0.005,
+  closeEvBb: 0.1,
+  freqGap: 0.5,
   inaccuracyMaxLoss: 0.3,
   mistakeMaxLoss: 1.0,
 };
@@ -29,8 +38,11 @@ export interface GradeResult {
   grade: Grade;
   /** bb lost vs the best action; never negative. */
   evLoss: number;
+  /** The correct move (see the rules above) and its EV. */
   bestActionId: string;
   bestEv: number;
+  /** True when the correct move won on frequency over a slightly higher-EV action. */
+  byFreq: boolean;
   chosenFreq: number;
   /** GTO's most frequent action and its frequency (the "main play"). */
   mainActionId: string;
@@ -40,16 +52,26 @@ export interface GradeResult {
 // Absorbs float noise so a loss of exactly a threshold lands on the lenient side.
 const EPS = 1e-9;
 
-/** Highest-EV action among those GTO plays (all actions if none reaches `minPlayedFreq`). */
-export function bestAction(strategy: HandStrategy, cfg: GradingConfig = DEFAULT_GRADING): { id: string; ev: number } {
+/**
+ * The correct move: the highest-EV action GTO plays (all actions if none reaches `minPlayedFreq`),
+ * unless a played action within `closeEvBb` of it is played `freqGap` more often (`byFreq`).
+ */
+export function bestAction(
+  strategy: HandStrategy, cfg: GradingConfig = DEFAULT_GRADING,
+): { id: string; ev: number; freq: number; byFreq: boolean } {
   const all = Object.entries(strategy);
   const played = all.filter(([, r]) => r.freq >= cfg.minPlayedFreq);
-  let best: { id: string; ev: number } | undefined;
-  for (const [id, r] of played.length ? played : all) {
-    if (!best || r.ev > best.ev) best = { id, ev: r.ev };
+  const pool = played.length ? played : all;
+  let top: [string, HandStrategy[string]] | undefined;
+  for (const e of pool) if (!top || e[1].ev > top[1].ev) top = e;
+  if (!top) throw new Error("Empty strategy");
+  let freq: [string, HandStrategy[string]] | undefined;
+  for (const e of pool) {
+    if (top[1].ev - e[1].ev <= cfg.closeEvBb + EPS && (!freq || e[1].freq > freq[1].freq)) freq = e;
   }
-  if (!best) throw new Error("Empty strategy");
-  return best;
+  const byFreq = Boolean(freq && freq[0] !== top[0] && freq[1].freq - top[1].freq >= cfg.freqGap - EPS);
+  const [id, r] = byFreq ? freq! : top;
+  return { id, ev: r.ev, freq: r.freq, byFreq };
 }
 
 /** The action GTO takes most often (first one on ties). */
@@ -80,9 +102,13 @@ export function gradeAction(
   const main = mainAction(strategy);
   const evLoss = Math.max(0, best.ev - chosen.ev);
   const neverPlayed = chosen.freq < cfg.minPlayedFreq && actionId !== best.id;
-  const grade: Grade = !neverPlayed && evLoss <= cfg.evTieTolerance + EPS ? "correct" : gradeFromLoss(evLoss, cfg);
+  // Rare play next to a much more frequent one of about the same EV (the frequency tiebreak).
+  const outFrequented = best.freq - chosen.freq >= cfg.freqGap - EPS && best.ev - chosen.ev <= cfg.closeEvBb + EPS;
+  const isBest = actionId === best.id
+    || (!neverPlayed && !outFrequented && evLoss <= cfg.evTieTolerance + EPS);
+  const grade: Grade = isBest ? "correct" : gradeFromLoss(evLoss, cfg);
   return {
-    grade, evLoss, bestActionId: best.id, bestEv: best.ev, chosenFreq: chosen.freq,
+    grade, evLoss, bestActionId: best.id, bestEv: best.ev, byFreq: best.byFreq, chosenFreq: chosen.freq,
     mainActionId: main.id, mainFreq: main.freq,
   };
 }

@@ -48,9 +48,15 @@ export function GradedResult({ result, rows, compact = false }: {
   const mainDiffers = result.mainActionId !== result.bestActionId;
 
   const neverPlayed = wrong && result.chosenFreq < DEFAULT_GRADING.minPlayedFreq;
+  // Frequency tiebreak: about the same EV as the best play, but GTO plays that far more often.
+  const rare = wrong && !neverPlayed && best.ev - chosen.ev <= DEFAULT_GRADING.closeEvBb + 1e-9;
   const message = !wrong
-    ? "That's the highest-EV play."
-    : neverPlayed
+    ? result.byFreq
+      ? `That's GTO's main play (${fmtPct(best.freq)}); the alternatives are about equal in EV but played much less.`
+      : "That's the highest-EV play."
+    : rare
+      ? `Almost the same EV, but GTO plays ${best.label} much more often (${fmtPct(best.freq)} vs ${fmtPct(chosen.freq)}). A small inaccuracy.`
+      : neverPlayed
       ? `GTO never plays this here (0%), so it isn't correct${result.evLoss >= 0.005 ? `: you lost ${fmtBb(result.evLoss, 2)}bb compared with the best play` : ""}.`
       : `You lost ${fmtBb(result.evLoss, 2)}bb compared with the best play.`;
 

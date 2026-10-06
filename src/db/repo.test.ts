@@ -23,7 +23,7 @@ describe("db", () => {
   it("migrations are idempotent", () => {
     migrate(db);
     migrate(db);
-    expect((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version).toBe(2);
+    expect((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version).toBe(3);
   });
 
   it("creates and reads a session", () => {
@@ -101,6 +101,18 @@ describe("db", () => {
     expect(() => recordAnswer(db, id, rec("correct", 0), strat, { perHand: false })).toThrow(/complete/);
     expect(getAnswers(db, id)[0]!.detail).toEqual(detail);
     expect(getAnswers(db, id)).toHaveLength(3);
+  });
+
+  it("stores hand numbers: explicit for multi-decision hands, answer number for preflop", () => {
+    const pre = createSession(db, "pre", 10);
+    recordAnswer(db, pre, rec("correct", 0), strat);
+    recordAnswer(db, pre, rec("correct", 0), strat);
+    expect(getAnswers(db, pre).map((a) => a.handNo)).toEqual([1, 2]);
+    const full = createSession(db, "game=full", 5);
+    recordAnswer(db, full, { ...rec("correct", 0), handNo: 1 }, strat, { perHand: false });
+    recordAnswer(db, full, { ...rec("mistake", 0.4), handNo: 1 }, strat, { perHand: false });
+    recordAnswer(db, full, { ...rec("correct", 0) }, strat, { perHand: false });
+    expect(getAnswers(db, full).map((a) => a.handNo)).toEqual([1, 1, undefined]);
   });
 
   it("deleting a session cascades to its answers", () => {

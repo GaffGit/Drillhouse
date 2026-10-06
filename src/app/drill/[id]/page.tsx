@@ -22,8 +22,8 @@ export default async function DrillSessionPage({ params }: { params: Promise<{ i
 
   // Resume after a refresh: answers so far come from the DB.
   // Answers so far (for the tally and the session log), with your EV vs the best EV.
-  const answers = getAnswers(db, id).map(({ spotId, handClass, cards, actionId, bestActionId, grade, evLoss, detail, strategy }) => ({
-    spotId, handClass, cards, actionId, bestActionId, grade, evLoss,
+  const answers = getAnswers(db, id).map(({ spotId, handClass, cards, actionId, bestActionId, grade, evLoss, detail, strategy, handNo }) => ({
+    spotId, handClass, cards, actionId, bestActionId, grade, evLoss, handNo,
     ...(detail ? { detail } : {}),
     evs: { chosen: strategy[actionId]?.ev ?? 0, best: strategy[bestActionId]?.ev ?? 0 },
   }));

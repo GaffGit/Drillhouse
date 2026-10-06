@@ -179,6 +179,7 @@ export function answerLive(sessionId: number, handCount: number, actionId: strin
   const heroPos = heroPosition(pot, s.heroSide);
   const labels = Object.fromEntries(node.actions.map((a) => [a, actionLabel(a, node)]));
   recordAnswer(getDb(), sessionId, {
+    handNo: live.handNo,
     spotId: postflopSpotId(live.potType, heroPos, s.tokens),
     handClass: comboClass(s.heroCombo),
     cards: comboCards(s.heroCombo),

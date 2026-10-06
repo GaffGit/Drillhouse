@@ -195,7 +195,7 @@ export async function answerFullPreflop(sessionId: number, actionId: string): Pr
   if (!strategy[actionId]) throw new Error(`Action ${actionId} not available`);
   const graded = gradeAction(strategy, actionId);
   recordAnswer(getDb(), sessionId, {
-    spotId: h.spotId, handClass: cls, cards: comboCards(h.heroCombo), actionId,
+    handNo: h.handNo, spotId: h.spotId, handClass: cls, cards: comboCards(h.heroCombo), actionId,
     bestActionId: graded.bestActionId, grade: graded.grade, evLoss: graded.evLoss,
   }, strategy, { perHand: false });
 

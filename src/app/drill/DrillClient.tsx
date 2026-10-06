@@ -65,6 +65,7 @@ export function DrillClient({ sessionId, label, handCount, initialAnswers, initi
               grade: r.grade,
               evLoss: r.evLoss,
               evs: { chosen: r.strategy[actionId]!.ev, best: r.bestEv },
+              handNo: list.length + 1,
             },
           ]);
         } catch (e) {

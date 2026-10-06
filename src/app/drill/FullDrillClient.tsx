@@ -87,6 +87,7 @@ export function FullDrillClient({ label, initialAnswers, initial }: Props) {
           spotId: view.spot.id, handClass: view.handClass, cards: view.cards, actionId,
           bestActionId: r.bestActionId, grade: r.grade, evLoss: r.evLoss,
           evs: { chosen: r.strategy[actionId]!.ev, best: r.bestEv },
+          handNo: view.handNo,
         }]);
       } catch (e) {
         setError(String(e));

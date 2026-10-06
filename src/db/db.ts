@@ -44,6 +44,10 @@ const MIGRATIONS: string[] = [
   ALTER TABLE sessions ADD COLUMN hands_done INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE answers ADD COLUMN detail TEXT;
   `,
+  // v3: which hand of the session an answer belongs to (a full hand has several decisions).
+  `
+  ALTER TABLE answers ADD COLUMN hand_no INTEGER;
+  `,
 ];
 
 export function migrate(db: DatabaseSync): void {

@@ -13,6 +13,8 @@ export interface AnswerRecord {
   evLoss: number;
   /** Postflop only: board, line and action labels needed to show the decision later. */
   detail?: PostflopAnswerDetail;
+  /** Hand number within the session (several decisions can share one); absent on old answers. */
+  handNo?: number;
   /** For display only (not stored): EV of your action and of the best action, bb. */
   evs?: { chosen: number; best: number };
 }
@@ -83,4 +85,29 @@ export function summarizeSession(answers: readonly AnswerRecord[]): SessionSumma
     ),
     mistakes: answers.filter((a) => a.grade !== "correct").sort((a, b) => b.evLoss - a.evLoss),
   };
+}
+
+export interface HandGroup {
+  key: string;
+  cards: [Card, Card];
+  /** The hand's decisions in the order they were made. */
+  decisions: AnswerRecord[];
+}
+
+/**
+ * Group a session's decisions into hands: by hand number when recorded, otherwise (old answers)
+ * consecutive decisions holding the same cards belong to the same hand.
+ */
+export function groupHands(answers: readonly AnswerRecord[]): HandGroup[] {
+  const out: HandGroup[] = [];
+  answers.forEach((a, i) => {
+    const prev = out.at(-1);
+    const prevA = prev?.decisions.at(-1);
+    const same = prev && prevA && (a.handNo !== undefined && prevA.handNo !== undefined
+      ? a.handNo === prevA.handNo
+      : a.handNo === undefined && prevA.handNo === undefined && a.cards.join("") === prevA.cards.join(""));
+    if (same) prev.decisions.push(a);
+    else out.push({ key: a.handNo !== undefined ? `h${a.handNo}` : `i${i}`, cards: a.cards, decisions: [a] });
+  });
+  return out;
 }

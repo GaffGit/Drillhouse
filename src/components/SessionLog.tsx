@@ -1,5 +1,6 @@
 import type { Card } from "@/poker/cards";
-import type { AnswerRecord } from "@/poker/session";
+import { GRADES } from "@/poker/grading";
+import { groupHands, type AnswerRecord, type HandGroup } from "@/poker/session";
 import { actionLabel, getSpot } from "@/poker/tree";
 import { fmtBb, fmtSignedBb } from "./format";
 import { PlayingCard } from "./PlayingCard";
@@ -18,57 +19,80 @@ function labelOf(a: AnswerRecord, id: string): string {
   }
 }
 
-function titleOf(a: AnswerRecord): string {
+/** Hand title: the first decision's spot ("BB vs CO open") or, postflop-only, the pot ("BTN vs BB"). */
+function titleOf(h: HandGroup): string {
+  const first = h.decisions[0]!;
+  if (first.detail) {
+    const [, raiser, , caller] = first.detail.potType.split("_");
+    return `${raiser} vs ${caller} (as ${first.detail.heroPosition})`;
+  }
   try {
-    return anySpotTitle(a.spotId);
+    return anySpotTitle(first.spotId);
   } catch {
-    return a.spotId;
+    return first.spotId;
   }
 }
 
-/** This session's decisions, newest first: cards, board, your play vs the best, EV and grade. */
+const STREET_TAG: Record<string, string> = { flop: "Flop", turn: "Turn", river: "River" };
+
+/** This session's hands, newest first: one card per hand with each decision and the board so far. */
 export function SessionLog({ answers }: { answers: AnswerRecord[] }) {
   if (!answers.length) return null;
-  const rows = [...answers].reverse();
+  const hands = groupHands(answers).reverse();
   return (
     <section className="rounded-xl border border-line bg-panel p-3">
       <div className="mb-2 flex items-baseline justify-between">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">This session</h3>
-        <span className="font-mono text-xs text-muted">{answers.length} decisions</span>
+        <span className="font-mono text-xs text-muted">{hands.length} hands · {answers.length} decisions</span>
       </div>
-      <ul className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
-        {rows.map((a, i) => {
-          const g = GRADE_STYLE[a.grade];
-          const wrong = a.grade !== "correct";
+      <ul className="max-h-80 space-y-1.5 overflow-y-auto pr-1">
+        {hands.map((h) => {
+          // Worst grade and total EV lost in the hand.
+          const worst = h.decisions.reduce((w, d) => (GRADES.indexOf(d.grade) > GRADES.indexOf(w) ? d.grade : w), h.decisions[0]!.grade);
+          const lost = h.decisions.reduce((s, d) => s + d.evLoss, 0);
+          // The board as far as the hand was played: the last postflop decision's board.
+          const lastPost = [...h.decisions].reverse().find((d) => d.detail && d.detail.board.length);
+          const board = (lastPost?.detail?.board ?? []) as Card[];
           return (
-            <li key={answers.length - i} className="rounded-lg bg-panel-2 p-2 text-xs">
+            <li key={h.key} className="rounded-lg bg-panel-2 p-2 text-xs">
               <div className="flex items-start gap-2">
                 <div className="flex shrink-0 gap-0.5">
-                  <PlayingCard card={a.cards[0]} size="sm" />
-                  <PlayingCard card={a.cards[1]} size="sm" />
+                  <PlayingCard card={h.cards[0]} size="sm" />
+                  <PlayingCard card={h.cards[1]} size="sm" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium text-text" title={titleOf(a)}>{titleOf(a)}</div>
-                  {a.detail && a.detail.board.length > 0 && (
-                    <div className="mt-0.5 flex gap-0.5">
-                      {(a.detail.board as Card[]).map((c) => <MiniCard key={c} card={c} />)}
-                    </div>
-                  )}
-                  <div className="mt-0.5 text-muted">
-                    You: <span className={wrong ? "text-grade-blunder" : "text-grade-correct"}>{labelOf(a, a.actionId)}</span>
-                    {wrong && <> · Best: <span className="text-text">{labelOf(a, a.bestActionId)}</span></>}
-                  </div>
-                  {a.evs && (
-                    <div className="font-mono text-muted">
-                      EV {fmtSignedBb(a.evs.chosen)}{wrong && <> (best {fmtSignedBb(a.evs.best)})</>}
-                    </div>
+                  <div className="truncate font-medium text-text" title={titleOf(h)}>{titleOf(h)}</div>
+                  {board.length > 0 && (
+                    <div className="mt-0.5 flex gap-0.5">{board.map((c) => <MiniCard key={c} card={c} />)}</div>
                   )}
                 </div>
                 <div className="shrink-0 text-right">
-                  <div className={`font-semibold ${g.text}`}>{g.label}</div>
-                  {a.evLoss > 0.005 && <div className="font-mono text-muted">−{fmtBb(a.evLoss, 2)}bb</div>}
+                  <div className={`font-semibold ${GRADE_STYLE[worst].text}`}>{GRADE_STYLE[worst].label}</div>
+                  {lost > 0.005 && <div className="font-mono text-muted">−{fmtBb(lost, 2)}bb</div>}
                 </div>
               </div>
+
+              <ul className="mt-1.5 space-y-0.5 border-t border-line/60 pt-1.5">
+                {h.decisions.map((d, i) => {
+                  const wrong = d.grade !== "correct";
+                  return (
+                    <li key={i} className="flex items-baseline gap-1.5">
+                      <span className="w-9 shrink-0 text-[10px] uppercase tracking-wide text-muted">
+                        {d.detail ? STREET_TAG[d.detail.street] : "Pre"}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className={wrong ? "text-grade-blunder" : "text-grade-correct"}>{labelOf(d, d.actionId)}</span>
+                        {wrong && <span className="text-muted"> · best {labelOf(d, d.bestActionId)}</span>}
+                      </span>
+                      {d.evs && (
+                        <span className="shrink-0 font-mono text-muted" title={wrong ? `best ${fmtSignedBb(d.evs.best)}` : undefined}>
+                          EV {fmtSignedBb(d.evs.chosen)}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
             </li>
           );
         })}

@@ -66,6 +66,7 @@ function toAnswer(r: Record<string, unknown>): StoredAnswer {
     strategy: JSON.parse(String(r.gto_json)) as HandStrategy,
     answeredAt: String(r.answered_at),
     ...(r.detail == null ? {} : { detail: JSON.parse(String(r.detail)) as PostflopAnswerDetail }),
+    ...(r.hand_no == null ? {} : { handNo: Number(r.hand_no) }),
   };
 }
 
@@ -120,9 +121,11 @@ export function recordAnswer(
     const ts = now();
     db.prepare(
       `INSERT INTO answers (session_id, spot_id, hand_class, cards, action_id, best_action_id,
-         grade, ev_loss, gto_json, answered_at, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         grade, ev_loss, gto_json, answered_at, detail, hand_no) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(sessionId, a.spotId, a.handClass, a.cards.join(""), a.actionId, a.bestActionId,
-      a.grade, a.evLoss, JSON.stringify(strategy), ts, a.detail ? JSON.stringify(a.detail) : null);
+      a.grade, a.evLoss, JSON.stringify(strategy), ts, a.detail ? JSON.stringify(a.detail) : null,
+      // Preflop drills: one decision per hand, so the hand number is the answer number.
+      a.handNo ?? (perHand ? before + 1 : null));
     const after = before + 1;
     if (perHand && after === session.handCount) {
       db.prepare("UPDATE sessions SET ended_at = ? WHERE id = ?").run(ts, sessionId);

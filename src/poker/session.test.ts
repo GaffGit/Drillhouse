@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Grade } from "./grading";
-import { summarizeSession, type AnswerRecord } from "./session";
+import { groupHands, summarizeSession, type AnswerRecord } from "./session";
 
 const rec = (spotId: string, grade: Grade, evLoss: number, handClass = "AKo"): AnswerRecord => ({
   spotId, handClass, cards: ["Ah", "Kd"], actionId: "call", bestActionId: "raise_7.5", grade, evLoss,
@@ -50,5 +50,22 @@ describe("summarizeSession", () => {
       rec("c", "inaccuracy", 0.1, "T9s"),
     ]);
     expect(s.mistakes.map((m) => m.handClass)).toEqual(["72o", "KQs", "T9s"]);
+  });
+});
+
+describe("groupHands", () => {
+  const a = (cards: string, handNo?: number): AnswerRecord => ({
+    spotId: "x", handClass: "", cards: [cards.slice(0, 2), cards.slice(2)] as AnswerRecord["cards"],
+    actionId: "call", bestActionId: "call", grade: "correct", evLoss: 0, ...(handNo !== undefined ? { handNo } : {}),
+  });
+
+  it("groups by hand number", () => {
+    const g = groupHands([a("AhKd", 1), a("AhKd", 1), a("AhKd", 2), a("7c7d", 3)]);
+    expect(g.map((h) => [h.key, h.decisions.length])).toEqual([["h1", 2], ["h2", 1], ["h3", 1]]);
+  });
+
+  it("falls back to consecutive same cards for old answers", () => {
+    const g = groupHands([a("AhKd"), a("AhKd"), a("7c7d"), a("AhKd")]);
+    expect(g.map((h) => h.decisions.length)).toEqual([2, 1, 1]);
   });
 });

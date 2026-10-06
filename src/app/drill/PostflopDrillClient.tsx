@@ -84,6 +84,7 @@ export function PostflopDrillClient({ label, initialAnswers, initial, answerActi
             heroPosition: view.heroPosition,
           },
           evs: { chosen: r.rows.find((x) => x.id === actionId)!.ev, best: r.bestEv },
+          handNo: view.handNo,
         }]);
       } catch (e) {
         setError(String(e));

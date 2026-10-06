@@ -10,7 +10,8 @@ import { gradeAction, type GradeResult } from "@/poker/grading";
 import { getPotType, type PotType } from "@/poker/postflop";
 import { defaultRng, randInt } from "@/poker/rng";
 import { spotChart, type ChartCell, type HandStrategy } from "@/poker/solution";
-import { actionLabel, getSpot, type SpotDef } from "@/poker/tree";
+import { BLINDS, type Position } from "@/poker/positions";
+import { actionLabel, getSpot, openSize, type SpotDef } from "@/poker/tree";
 import { getDb } from "@/db/db";
 import { completeHand, getSession, recordAnswer } from "@/db/repo";
 import { getSolution } from "@/solutions/load";
@@ -39,7 +40,15 @@ export type FullView =
       text: string;
       heroCards: [Card, Card];
       villainCards: [Card, Card];
-      villainPosition: string;
+      heroPosition: Position;
+      villainPosition: Position;
+      /** Chips each player put in preflop, and the pot (dead blind included). */
+      heroBetBb: number;
+      villainBetBb: number;
+      potBb: number;
+      /** Last actions, shown as bubbles on the table. */
+      heroAction?: string;
+      villainAction?: string;
       sessionDone: boolean;
     };
 
@@ -61,6 +70,10 @@ interface FullHand {
   spotId?: string;
   note?: string;
   over?: { text: string; sessionDone: boolean };
+  /** Preflop chips in front of each player (their total for the street). */
+  bets: { hero: number; villain: number };
+  heroAction?: string;
+  villainAction?: string;
 }
 
 const g = globalThis as { __drillhouseFull?: Map<number, FullHand> };
@@ -75,13 +88,19 @@ async function sessionFor(sessionId: number) {
 }
 
 const villainPos = (h: FullHand) => (h.side === "raiser" ? h.pot.caller : h.pot.raiser);
+const heroPos = (h: FullHand) => (h.side === "raiser" ? h.pot.raiser : h.pot.caller);
+
+/** The SB's blind is dead money when the SB is not one of the two players. */
+const deadMoney = (h: FullHand) => ([heroPos(h), villainPos(h)].includes("SB") ? 0 : BLINDS.SB);
 
 function viewOf(sessionId: number, handCount: number, h: FullHand): FullView {
   if (h.over) {
     return {
       kind: "over", sessionId, handNo: h.handNo, handCount, text: h.over.text,
       heroCards: comboCards(h.heroCombo), villainCards: comboCards(h.villainCombo),
-      villainPosition: villainPos(h), sessionDone: h.over.sessionDone,
+      heroPosition: heroPos(h), villainPosition: villainPos(h),
+      heroBetBb: h.bets.hero, villainBetBb: h.bets.villain, potBb: h.bets.hero + h.bets.villain + deadMoney(h),
+      heroAction: h.heroAction, villainAction: h.villainAction, sessionDone: h.over.sessionDone,
     };
   }
   if (h.spotId) {
@@ -139,7 +158,10 @@ async function dealNew(sessionId: number): Promise<FullView> {
   const villainCombo = side === "raiser"
     ? drawAny(comboCards(heroCombo), rng)
     : drawFromSpot(getSolution(firstSpotId(pot, "raiser")), [getSpot(firstSpotId(pot, "raiser")).actions.at(-1)!.id], comboCards(heroCombo), rng);
-  const h: FullHand = { handNo: session.handsDone + 1, pot, side, heroCombo, villainCombo, spotId };
+  const bets = side === "raiser"
+    ? { hero: BLINDS[pot.raiser], villain: BLINDS[pot.caller] }
+    : { hero: BLINDS[pot.caller], villain: openSize(pot.raiser) };
+  const h: FullHand = { handNo: session.handsDone + 1, pot, side, heroCombo, villainCombo, spotId, bets };
   fullHands.set(sessionId, h);
   liveHands.delete(sessionId);
   return viewOf(sessionId, session.handCount, h);
@@ -178,7 +200,19 @@ export async function answerFullPreflop(sessionId: number, actionId: string): Pr
   }, strategy, { perHand: false });
 
   const { pot } = h;
-  const kind = sol.spot.actions.find((a) => a.id === actionId)!.kind;
+  const action = sol.spot.actions.find((a) => a.id === actionId)!;
+  const kind = action.kind;
+  // Hero's chips after this action; the villain's response updates theirs below.
+  h.bets = { ...h.bets, hero: kind === "raise" ? action.toBb! : kind === "call" ? h.bets.villain : h.bets.hero };
+  h.heroAction = actionLabel(action, sol.spot);
+  h.villainAction = undefined;
+  /** Record the villain's preflop response (chips + bubble label). */
+  const villainDoes = (spot: SpotDef, id: string) => {
+    const a = spot.actions.find((x) => x.id === id)!;
+    h.villainAction = a.kind === "fold" ? "Fold" : a.kind === "call" ? "Call" : actionLabel(a, spot);
+    if (a.kind === "call") h.bets = { ...h.bets, villain: h.bets.hero };
+    if (a.kind === "raise") h.bets = { ...h.bets, villain: a.toBb! };
+  };
   const villain = villainPos(h);
   const vCls = comboClass(h.villainCombo);
   const n = session.handCount;
@@ -189,6 +223,7 @@ export async function answerFullPreflop(sessionId: number, actionId: string): Pr
     else {
       const bbSpot = getSolution(firstSpotId(pot, "caller"));
       const resp = sampleResponse(bbSpot, vCls, defaultRng);
+      villainDoes(bbSpot.spot, resp);
       const open = `You open ${pot.raiser} to ${sizeOf(sol.spot, actionId)}`;
       if (resp === "fold") next = endPreflop(sessionId, n, h, `${open}. ${villain} folds: you win the blinds.`);
       else if (resp === "call") next = goPostflop(sessionId, n, h, `${open}, ${villain} calls.`);
@@ -205,7 +240,9 @@ export async function answerFullPreflop(sessionId: number, actionId: string): Pr
     if (kind === "fold") next = endPreflop(sessionId, n, h, `${open}. You fold.`);
     else if (kind === "call") next = goPostflop(sessionId, n, h, `${open}, you call.`);
     else {
-      const resp = sampleResponse(getSolution(threeBetSpotId(pot)), vCls, defaultRng);
+      const threeSol = getSolution(threeBetSpotId(pot));
+      const resp = sampleResponse(threeSol, vCls, defaultRng);
+      villainDoes(threeSol.spot, resp);
       const three = `${open}. You 3-bet to ${sizeOf(sol.spot, actionId)}.`;
       next = resp === "fold"
         ? endPreflop(sessionId, n, h, `${three} ${villain} folds: you win the pot.`)

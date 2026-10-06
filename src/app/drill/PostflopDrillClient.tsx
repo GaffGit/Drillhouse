@@ -2,15 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
-import type { Card } from "@/poker/cards";
 import { summarizeSession, type AnswerRecord } from "@/poker/session";
 import { fmtBb } from "@/components/format";
-import { ChipStack } from "@/components/ChipStack";
-import { DealerButton } from "@/components/DealerButton";
-import { PlayingCard } from "@/components/PlayingCard";
 import { DrillLayout, NextButton } from "@/components/DrillLayout";
 import { RangeChart } from "@/components/RangeChart";
-import { TableSurface } from "@/components/TableSurface";
+import { SixMaxTable, type TableSeat } from "@/components/SixMaxTable";
+import { POSITIONS, type Position } from "@/poker/positions";
 import { CHIPS_PER_BB } from "@/poker/postflop";
 import { GradedResult } from "@/components/ResultPanel";
 import { answerPostflop, nextPostflopHand, type PostflopAnswer, type PostflopView } from "./postflopActions";
@@ -24,87 +21,11 @@ const KIND_STYLE: Record<string, { button: string }> = {
   allin: { button: "bg-act-raise hover:brightness-110" },
 };
 
-function CardBack() {
-  return (
-    <div className="flex h-20 w-14 items-center justify-center rounded-md border-2 border-white/25 bg-[repeating-linear-gradient(45deg,#1f3a5f_0_6px,#2a4f80_6px_12px)] shadow-lg shadow-black/60 sm:h-24 sm:w-16" />
-  );
-}
-
-function CardSlot() {
-  return <div className="h-20 w-14 rounded-md border border-dashed border-white/15 bg-black/10 sm:h-24 sm:w-16" />;
-}
-
 /** Bubble colour for an action label from the log ("Fold", "Check", "Call 1.8bb", "Bet ..."). */
 function bubbleColor(label: string): string {
   if (label.startsWith("Fold")) return "bg-act-fold";
   if (label.startsWith("Check") || label.startsWith("Call")) return "bg-act-call";
   return "bg-act-raise";
-}
-
-function Seat({ name, stack, bet, cards, hidden, hero, dim, action, dealKey, chipFrom }: {
-  name: string; stack: number; bet: number; cards: [Card, Card]; hidden: boolean; hero?: boolean;
-  /** Folded: grey the cards out. */
-  dim?: boolean;
-  /** Latest action by this player, shown as a popping bubble (key restarts the animation). */
-  action?: { label: string; key: number | string };
-  /** Changes on every new hand, so the hole cards are dealt again. */
-  dealKey: number;
-  /** Chips slide in from the seat: from above for the top seat, from below for the bottom. */
-  chipFrom: "above" | "below";
-}) {
-  const chips = bet ? (
-    <div key={bet} className="dh-chip-in" style={{ "--chip-from": chipFrom === "above" ? "-28px" : "28px" } as React.CSSProperties}>
-      <ChipStack bb={bet} />
-    </div>
-  ) : <div className="h-5" />;
-  return (
-    <div className="flex flex-col items-center gap-2">
-      {chipFrom === "below" && chips}
-      <div key={dealKey} className={`flex gap-1.5 transition-all duration-500 ${dim ? "opacity-40 grayscale" : ""}`}>
-        {hidden ? (
-          <><div className="dh-deal"><CardBack /></div><div className="dh-deal" style={{ animationDelay: "100ms" }}><CardBack /></div></>
-        ) : (
-          <><div className="dh-deal"><PlayingCard card={cards[0]} /></div><div className="dh-deal" style={{ animationDelay: "100ms" }}><PlayingCard card={cards[1]} /></div></>
-        )}
-      </div>
-      <div className={`relative rounded-lg border px-3 py-1 text-center text-sm shadow-lg shadow-black/60 ${hero ? "border-accent bg-panel-2 ring-2 ring-accent/50" : "border-line bg-panel"}`}>
-        <span className="font-semibold">{name}</span>
-        <span className="ml-2 font-mono text-xs">{fmtBb(stack, 2)}bb</span>
-        {action && (
-          <div
-            key={action.key}
-            className={`dh-pop absolute right-full top-1/2 mr-2 -translate-y-1/2 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold text-white shadow-lg shadow-black/60 ${bubbleColor(action.label)}`}
-          >
-            {action.label}
-          </div>
-        )}
-      </div>
-      {chipFrom === "above" && chips}
-    </div>
-  );
-}
-
-function Board({ view, potBb }: { view: PostflopView; potBb: number }) {
-  const slots = [0, 1, 2, 3, 4];
-  return (
-    <div className="flex flex-col items-center gap-2">
-      <div className="flex gap-1.5">
-        {slots.map((i) => {
-          const card = view.board[i];
-          if (!card) return <CardSlot key={`slot-${i}`} />;
-          // Keyed by card: a newly dealt card mounts and flips in; the flop staggers.
-          return (
-            <div key={`${view.handNo}-${card}`} className="dh-flip" style={{ animationDelay: i < 3 ? `${250 + i * 120}ms` : "0ms" }}>
-              <PlayingCard card={card} />
-            </div>
-          );
-        })}
-      </div>
-      <div className="rounded-full bg-black/45 px-3 py-1 text-sm shadow-inner shadow-black/60 ring-1 ring-white/10">
-        Pot <span className="font-semibold text-accent">{fmtBb(potBb, 2)}bb</span>
-      </div>
-    </div>
-  );
 }
 
 function ActionLog({ view }: { view: PostflopView }) {
@@ -220,6 +141,25 @@ export function PostflopDrillClient({ label, initialAnswers, initial, answerActi
     return { label: result.rows.find((r) => r.id === id)!.label, delta: after - before, bet: after, folded: id === "f" };
   })() : undefined;
 
+  // Everyone except the two players folded preflop (the SB's blind is dead money in the pot).
+  const tableSeats: TableSeat[] = POSITIONS.map((pos) => {
+    if (pos === shown.heroPosition) {
+      const bubble = heroMove
+        ? { label: heroMove.label, color: bubbleColor(heroMove.label), key: `hero-${answers.length}` }
+        : lastAction?.who === "You" ? { label: lastAction.label, color: bubbleColor(lastAction.label), key: String(lastAction.key) } : undefined;
+      return { pos, status: "hero", stackBb: t.stacksBb[0] - (heroMove?.delta ?? 0), betBb: heroMove?.bet ?? t.streetBetsBb[0], bubble };
+    }
+    if (pos === shown.villainPosition) {
+      const bubble = lastAction && lastAction.who !== "You"
+        ? { label: lastAction.label, color: bubbleColor(lastAction.label), key: String(lastAction.key) } : undefined;
+      return {
+        pos, status: "active", stackBb: t.stacksBb[1], betBb: t.streetBetsBb[1], bubble,
+        cards: shown.end ? { up: true, cards: shown.end.villainCards } : { up: false },
+      };
+    }
+    return { pos, status: "folded", stackBb: pos === "SB" ? 99.5 : 100, betBb: 0, note: "Fold" };
+  });
+
   const continueLabel = result ? "Continue" : shown.end?.sessionDone ? "See summary" : "Next hand";
   const showNext = Boolean(result || shown.end);
 
@@ -242,29 +182,16 @@ export function PostflopDrillClient({ label, initialAnswers, initial, answerActi
             </div>
           </div>
 
-          <div className="relative mx-auto my-3 flex max-w-3xl flex-col items-center gap-3 px-6 py-6">
-            <TableSurface className="absolute inset-0" round="rounded-[64px]" />
-            {/* Dealer button, always on the felt: beside the player on the button, or off to the side
-                when the button folded preflop (CO vs BB, SB vs BB). */}
-            <DealerButton
-              className={`absolute z-10 ${
-                shown.villainPosition === "BTN" ? "left-[calc(50%+5.5rem)] top-[22%]"
-                  : shown.heroPosition === "BTN" ? "left-[calc(50%+5.5rem)] top-[78%]"
-                    : "left-[8%] top-1/2"
-              } -translate-y-1/2`}
-            />
-            <div className="relative z-10 flex flex-col items-center gap-3">
-              <Seat name={shown.villainPosition} stack={t.stacksBb[1]} bet={t.streetBetsBb[1]}
-                cards={shown.end?.villainCards ?? shown.heroCards} hidden={!shown.end}
-                action={lastAction && lastAction.who !== "You" ? lastAction : undefined}
-                dealKey={shown.handNo} chipFrom="above" />
-              <Board view={shown} potBb={t.potBb + (heroMove?.delta ?? 0)} />
-              <Seat name={`${shown.heroPosition} (you)`} stack={t.stacksBb[0] - (heroMove?.delta ?? 0)} bet={heroMove?.bet ?? t.streetBetsBb[0]}
-                cards={shown.heroCards} hidden={false} hero dim={heroMove?.folded}
-                action={heroMove ? { label: heroMove.label, key: `hero-${answers.length}` } : lastAction?.who === "You" ? lastAction : undefined}
-                dealKey={shown.handNo} chipFrom="below" />
-            </div>
-          </div>
+          <SixMaxTable
+            seats={tableSeats}
+            hero={shown.heroPosition as Position}
+            heroCards={shown.heroCards}
+            heroDim={heroMove?.folded}
+            board={shown.board}
+            potBb={t.potBb + (heroMove?.delta ?? 0)}
+            dealKey={shown.handNo}
+            foldedMuck={false}
+          />
 
           {shown.preflopNote && (
             <div className="mb-1 flex gap-x-2 text-sm">

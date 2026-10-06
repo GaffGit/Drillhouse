@@ -3,11 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { summarizeSession, type AnswerRecord } from "@/poker/session";
-import { actionLabel, type ActionKind } from "@/poker/tree";
+import { STACK_BB, actionLabel, type ActionKind } from "@/poker/tree";
 import { DrillLayout, NextButton } from "@/components/DrillLayout";
 import { fmtBb } from "@/components/format";
 import { PlaceholderBanner } from "@/components/PlaceholderBanner";
-import { PlayingCard } from "@/components/PlayingCard";
+import { SixMaxTable, type TableSeat } from "@/components/SixMaxTable";
+import { POSITIONS } from "@/poker/positions";
 import { PokerTable } from "@/components/PokerTable";
 import { RangeChart } from "@/components/RangeChart";
 import { ResultPanel } from "@/components/ResultPanel";
@@ -21,6 +22,30 @@ const BUTTON_STYLE: Record<ActionKind, string> = {
   call: "bg-act-call/90 hover:bg-act-call",
   raise: "bg-act-raise/90 hover:bg-act-raise",
 };
+
+const bubbleColor = (label: string) =>
+  label.startsWith("Fold") ? "bg-act-fold" : label.startsWith("Call") || label.startsWith("Check") ? "bg-act-call" : "bg-act-raise";
+
+/** The finished preflop hand on the same table: both hands face up, last actions and chips. */
+function overSeats(v: Extract<FullView, { kind: "over" }>): TableSeat[] {
+  return POSITIONS.map((pos) => {
+    if (pos === v.heroPosition) {
+      return {
+        pos, status: "hero", stackBb: STACK_BB - v.heroBetBb, betBb: v.heroBetBb,
+        bubble: v.heroAction ? { label: v.heroAction, color: bubbleColor(v.heroAction), key: "hero" } : undefined,
+      };
+    }
+    if (pos === v.villainPosition) {
+      const folded = v.villainAction === "Fold";
+      return {
+        pos, status: folded ? "folded" : "active", stackBb: STACK_BB - v.villainBetBb, betBb: v.villainBetBb,
+        cards: { up: true, cards: v.villainCards }, note: folded ? "Fold" : undefined,
+        bubble: v.villainAction ? { label: v.villainAction, color: bubbleColor(v.villainAction), key: "villain" } : undefined,
+      };
+    }
+    return { pos, status: "folded", stackBb: pos === "SB" ? STACK_BB - 0.5 : STACK_BB, betBb: pos === "SB" ? 0.5 : 0, note: "Fold" };
+  });
+}
 
 interface Props {
   label: string;
@@ -135,16 +160,16 @@ export function FullDrillClient({ label, initialAnswers, initial }: Props) {
               <h1 className="text-lg font-semibold">Hand over</h1>
               {tally}
             </div>
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-10 rounded-[48px] bg-[radial-gradient(ellipse_at_50%_40%,#1f7a69_0%,#0f4a40_60%,#082b25_100%)] px-6 py-10 shadow-[0_30px_70px_rgba(0,0,0,0.8)] ring-8 ring-[#2a1c11]">
-              <div className="flex flex-col items-center gap-2">
-                <div className="flex gap-1.5"><PlayingCard card={view.heroCards[0]} /><PlayingCard card={view.heroCards[1]} /></div>
-                <span className="rounded-md bg-panel px-2 py-0.5 text-sm font-semibold ring-1 ring-accent">You</span>
-              </div>
-              <div className="flex flex-col items-center gap-2">
-                <div className="dh-flip flex gap-1.5"><PlayingCard card={view.villainCards[0]} /><PlayingCard card={view.villainCards[1]} /></div>
-                <span className="rounded-md bg-panel px-2 py-0.5 text-sm font-semibold ring-1 ring-line">{view.villainPosition}</span>
-              </div>
-            </div>
+            <SixMaxTable
+              seats={overSeats(view)}
+              hero={view.heroPosition}
+              heroCards={view.heroCards}
+              heroDim={view.heroAction?.startsWith("Fold")}
+              board={[]}
+              potBb={view.potBb}
+              dealKey={`over-${view.handNo}`}
+              foldedMuck={false}
+            />
           </>
         }
         panel={

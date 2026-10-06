@@ -4,7 +4,8 @@ import type { Card } from "@/poker/cards";
 import { gradeAction, type GradeResult } from "@/poker/grading";
 import { isHandClass, type HandClass } from "@/poker/handClass";
 import { defaultRng } from "@/poker/rng";
-import { dealSpot, type SamplingMode } from "@/poker/sampling";
+import { settingsFromParams, spotMatches } from "@/poker/drillSettings";
+import { dealSpot } from "@/poker/sampling";
 import type { HandStrategy } from "@/poker/solution";
 import type { SpotDef } from "@/poker/tree";
 import { getSolution, getSolutions } from "@/solutions/load";
@@ -21,10 +22,15 @@ export interface AnswerResult extends GradeResult {
   strategy: HandStrategy;
 }
 
-/** Deals a new spot + hand. The solution stays on the server until the user answers. */
-export async function dealHand(mode: SamplingMode = "weighted"): Promise<DealtHand> {
-  const solutions = [...getSolutions().values()];
-  const dealt = dealSpot(solutions, mode, defaultRng);
+/**
+ * Deals a new spot + hand matching the settings (a drill query string, re-validated here).
+ * The solution stays on the server until the user answers.
+ */
+export async function dealHand(settingsQuery: string): Promise<DealtHand> {
+  const settings = settingsFromParams(new URLSearchParams(settingsQuery));
+  const solutions = [...getSolutions().values()].filter((s) => spotMatches(s.spot, settings));
+  if (!solutions.length) throw new Error("No spots match these settings");
+  const dealt = dealSpot(solutions, settings.mode, defaultRng);
   const sol = getSolution(dealt.spotId);
   return {
     spot: sol.spot,

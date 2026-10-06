@@ -1,12 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import type { DrillSettings } from "@/poker/drillSettings";
 import { handClassOf } from "@/poker/handClass";
+import { summarizeSession, type AnswerRecord } from "@/poker/session";
 import { actionLabel, type ActionKind } from "@/poker/tree";
 import { fmtBb } from "@/components/format";
 import { PlaceholderBanner } from "@/components/PlaceholderBanner";
 import { PokerTable } from "@/components/PokerTable";
 import { ResultPanel } from "@/components/ResultPanel";
+import { SessionSummaryView } from "@/components/SessionSummaryView";
 import { describeSpot, spotTitle } from "@/components/spotText";
 import { dealHand, submitAnswer, type AnswerResult, type DealtHand } from "./actions";
 
@@ -18,18 +22,23 @@ const BUTTON_STYLE: Record<ActionKind, string> = {
   raise: "bg-act-raise/90 hover:bg-act-raise",
 };
 
-interface Tally {
-  hands: number;
-  correct: number;
-  evLost: number;
+interface Props {
+  initial: DealtHand;
+  settings: DrillSettings;
+  /** Canonical settings query string, passed back to the server on every deal. */
+  query: string;
 }
 
-export function DrillClient({ initial }: { initial: DealtHand }) {
+export function DrillClient({ initial, settings, query }: Props) {
   const [hand, setHand] = useState(initial);
   const [result, setResult] = useState<AnswerResult | null>(null);
-  const [tally, setTally] = useState<Tally>({ hands: 0, correct: 0, evLost: 0 });
+  const [answers, setAnswers] = useState<AnswerRecord[]>([]);
+  const [finished, setFinished] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  const summary = useMemo(() => summarizeSession(answers), [answers]);
+  const isLastHand = answers.length >= settings.handCount;
 
   const answer = useCallback(
     (actionId: string) => {
@@ -38,11 +47,18 @@ export function DrillClient({ initial }: { initial: DealtHand }) {
         try {
           const r = await submitAnswer(hand.spot.id, hand.handClass, actionId);
           setResult(r);
-          setTally((t) => ({
-            hands: t.hands + 1,
-            correct: t.correct + (r.grade === "correct" ? 1 : 0),
-            evLost: t.evLost + r.evLoss,
-          }));
+          setAnswers((list) => [
+            ...list,
+            {
+              spotId: hand.spot.id,
+              handClass: hand.handClass,
+              cards: hand.cards,
+              actionId,
+              bestActionId: r.bestActionId,
+              grade: r.grade,
+              evLoss: r.evLoss,
+            },
+          ]);
         } catch (e) {
           setError(String(e));
         }
@@ -51,21 +67,34 @@ export function DrillClient({ initial }: { initial: DealtHand }) {
     [hand, result, pending],
   );
 
-  const next = useCallback(() => {
-    if (pending) return;
+  const deal = useCallback(() => {
     startTransition(async () => {
       try {
-        setHand(await dealHand());
+        setHand(await dealHand(query));
         setResult(null);
+        setError(null);
       } catch (e) {
         setError(String(e));
       }
     });
-  }, [pending]);
+  }, [query]);
+
+  const next = useCallback(() => {
+    if (pending) return;
+    if (isLastHand) setFinished(true);
+    else deal();
+  }, [pending, isLastHand, deal]);
+
+  const restart = useCallback(() => {
+    setAnswers([]);
+    setResult(null);
+    setFinished(false);
+    deal();
+  }, [deal]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || finished) return;
       const key = e.key.toLowerCase();
       if (result) {
         if (key === "enter" || key === " " || key === "n") {
@@ -79,9 +108,30 @@ export function DrillClient({ initial }: { initial: DealtHand }) {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [hand, result, answer, next]);
+  }, [hand, result, finished, answer, next]);
 
-  const accuracy = tally.hands ? Math.round((tally.correct / tally.hands) * 100) : 0;
+  if (finished) {
+    return (
+      <div>
+        {hand.placeholder && <PlaceholderBanner />}
+        <SessionSummaryView summary={summary} />
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <button
+            onClick={restart}
+            disabled={pending}
+            className="rounded-md bg-accent px-5 py-2.5 font-semibold text-ink hover:brightness-110 disabled:opacity-50"
+          >
+            Drill again
+          </button>
+          <Link href={`/?${query}`} className="rounded-md border border-line px-5 py-2.5 hover:bg-panel">
+            Change settings
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const handNo = answers.length + (result ? 0 : 1);
 
   return (
     <div>
@@ -92,9 +142,21 @@ export function DrillClient({ initial }: { initial: DealtHand }) {
           <h1 className="text-lg font-semibold">{spotTitle(hand.spot)}</h1>
           <p className="text-sm text-muted">{describeSpot(hand.spot)}</p>
         </div>
-        <div className="font-mono text-xs text-muted">
-          {tally.hands} hands · {accuracy}% correct · {fmtBb(tally.evLost)}bb lost
+        <div className="text-right font-mono text-xs text-muted">
+          <div>
+            Hand <span className="text-text">{handNo}</span> / {settings.handCount}
+          </div>
+          <div>
+            {Math.round(summary.accuracy * 100)}% correct · {fmtBb(summary.totalEvLoss)}bb lost
+          </div>
         </div>
+      </div>
+
+      <div className="mt-2 h-1 overflow-hidden rounded-full bg-panel">
+        <div
+          className="h-full bg-accent transition-all"
+          style={{ width: `${(answers.length / settings.handCount) * 100}%` }}
+        />
       </div>
 
       <PokerTable spot={hand.spot} cards={hand.cards} />
@@ -128,7 +190,8 @@ export function DrillClient({ initial }: { initial: DealtHand }) {
                 disabled={pending}
                 className="rounded-md bg-accent px-5 py-2.5 font-semibold text-ink hover:brightness-110 disabled:opacity-50"
               >
-                Next hand <span className="ml-1 text-xs font-normal opacity-70">Enter</span>
+                {isLastHand ? "See summary" : "Next hand"}
+                <span className="ml-1 text-xs font-normal opacity-70">Enter</span>
               </button>
             </div>
           </>

@@ -1,21 +1,27 @@
-import Link from "next/link";
+import { settingsFromParams } from "@/poker/drillSettings";
+import { SettingsForm } from "@/components/SettingsForm";
 
-export default function Home() {
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const raw = await searchParams;
+  const fromUrl = Object.keys(raw).length
+    ? settingsFromParams({ get: (k) => (typeof raw[k] === "string" ? raw[k] : null) })
+    : null;
+
   return (
-    <div className="mx-auto max-w-xl py-16 text-center">
-      <h1 className="text-4xl font-bold tracking-tight">
+    <div className="mx-auto max-w-xl py-8">
+      <h1 className="text-3xl font-bold tracking-tight">
         Drill<span className="text-accent">house</span>
       </h1>
-      <p className="mt-3 text-muted">
-        6-max cash · 100bb · preflop. Get dealt a spot, pick an action, see how far off GTO you were.
+      <p className="mt-2 text-muted">
+        6-max cash · 100bb · preflop. Pick what to practise, then play through a session.
       </p>
-      <Link
-        href="/drill"
-        className="mt-8 inline-block rounded-md bg-accent px-6 py-3 font-semibold text-ink hover:brightness-110"
-      >
-        Start drilling
-      </Link>
-      <p className="mt-4 text-xs text-muted">Drill settings and session stats arrive in the next phases.</p>
+      <div className="mt-6">
+        <SettingsForm initial={fromUrl} />
+      </div>
     </div>
   );
 }

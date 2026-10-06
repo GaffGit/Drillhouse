@@ -8,6 +8,7 @@ import { actionLabel, type ActionKind } from "@/poker/tree";
 import { fmtBb } from "@/components/format";
 import { PlaceholderBanner } from "@/components/PlaceholderBanner";
 import { PokerTable } from "@/components/PokerTable";
+import { DrillLayout, NextButton } from "@/components/DrillLayout";
 import { RangeChart } from "@/components/RangeChart";
 import { ResultPanel } from "@/components/ResultPanel";
 import { describeSpot, spotTitle } from "@/components/spotText";
@@ -109,88 +110,88 @@ export function DrillClient({ sessionId, label, handCount, initialAnswers, initi
 
   const handNo = answers.length + (result ? 0 : 1);
 
+  const nextLabel = isLastHand ? "See summary" : "Next hand";
+
   return (
     <div>
       {hand.placeholder && <PlaceholderBanner />}
-
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div>
-          <h1 className="text-lg font-semibold">{spotTitle(hand.spot)}</h1>
-          <p className="text-sm text-muted">{describeSpot(hand.spot)}</p>
-        </div>
-        <div className="text-right font-mono text-xs text-muted">
-          <div>{label}</div>
-          <div>
-            Hand <span className="text-text">{handNo}</span> / {handCount}
-          </div>
-          <div>
-            {Math.round(summary.accuracy * 100)}% correct · {fmtBb(summary.totalEvLoss)}bb lost
-          </div>
-        </div>
-      </div>
-
-      <div className="mt-2 h-1 overflow-hidden rounded-full bg-panel">
-        <div
-          className="h-full bg-accent transition-all"
-          style={{ width: `${(answers.length / handCount) * 100}%` }}
-        />
-      </div>
-
-      {/* key: remount per hand so the table replays the action before your decision */}
-      <PokerTable
-        key={`${hand.spot.id}-${hand.cards.join("")}-${answers.length - (result ? 1 : 0)}`}
-        spot={hand.spot}
-        cards={hand.cards}
-        heroAction={result ? hand.spot.actions.find((a) => a.id === result.actionId) : undefined}
-      />
-
-      <div className={`mx-auto space-y-4 ${result ? "max-w-5xl" : "max-w-2xl"}`}>
-        {!result && (
-          <div className="flex flex-wrap justify-center gap-3">
-            {hand.spot.actions.map((a) => (
-              <button
-                key={a.id}
-                onClick={() => answer(a.id)}
-                disabled={pending}
-                className={`${BUTTON_STYLE[a.kind]} min-w-28 rounded-md px-5 py-3 font-semibold text-white disabled:opacity-50`}
-              >
-                {actionLabel(a, hand.spot)}
-                <span className="ml-2 text-xs font-normal opacity-70">{KEY_FOR[a.kind].toUpperCase()}</span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        {result && (
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-           <div className="space-y-4">
-            <ResultPanel spot={hand.spot} result={result} />
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-muted">
-                {handClassOf(hand.cards[0], hand.cards[1])} · {hand.spot.id}
-              </span>
-              <button
-                onClick={next}
-                disabled={pending}
-                className="rounded-md bg-accent px-5 py-2.5 font-semibold text-ink hover:brightness-110 disabled:opacity-50"
-              >
-                {isLastHand ? "See summary" : "Next hand"}
-                <span className="ml-1 text-xs font-normal opacity-70">Enter</span>
-              </button>
+      <DrillLayout
+        left={
+          <>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div>
+                <h1 className="text-lg font-semibold">{spotTitle(hand.spot)}</h1>
+                <p className="text-sm text-muted">{describeSpot(hand.spot)}</p>
+              </div>
+              <div className="text-right font-mono text-xs text-muted">
+                <div>{label}</div>
+                <div>
+                  Hand <span className="text-text">{handNo}</span> / {handCount}
+                </div>
+                <div>
+                  {Math.round(summary.accuracy * 100)}% correct · {fmtBb(summary.totalEvLoss)}bb lost
+                </div>
+              </div>
             </div>
-           </div>
-            <RangeChart
-              title={spotTitle(hand.spot)}
-              actions={hand.spot.actions.map((a) => ({ id: a.id, label: actionLabel(a, hand.spot), kind: a.kind }))}
-              chart={result.chart}
-              heroClass={hand.handClass}
-              chosenId={result.actionId}
-            />
-          </div>
-        )}
 
-        {error && <p className="text-sm text-grade-blunder">Error: {error}</p>}
-      </div>
+            <div className="mt-2 h-1 overflow-hidden rounded-full bg-panel">
+              <div className="h-full bg-accent transition-all" style={{ width: `${(answers.length / handCount) * 100}%` }} />
+            </div>
+
+            {/* key: remount per hand so the table replays the action before your decision */}
+            <PokerTable
+              key={`${hand.spot.id}-${hand.cards.join("")}-${answers.length - (result ? 1 : 0)}`}
+              spot={hand.spot}
+              cards={hand.cards}
+              heroAction={result ? hand.spot.actions.find((a) => a.id === result.actionId) : undefined}
+            />
+          </>
+        }
+        panel={
+          <>
+            {!result && (
+              <div className="rounded-xl border border-line bg-panel p-3">
+                <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Your move</div>
+                <div className="flex flex-col gap-2">
+                  {hand.spot.actions.map((a) => (
+                    <button
+                      key={a.id}
+                      onClick={() => answer(a.id)}
+                      disabled={pending}
+                      className={`${BUTTON_STYLE[a.kind]} flex items-center justify-between rounded-md px-4 py-3 font-semibold text-white disabled:opacity-50`}
+                    >
+                      {actionLabel(a, hand.spot)}
+                      <span className="rounded bg-black/25 px-1.5 text-xs font-normal">{KEY_FOR[a.kind].toUpperCase()}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {result && (
+              <>
+                <ResultPanel spot={hand.spot} result={result} compact />
+                <div className="hidden md:block">
+                  <NextButton onClick={next} disabled={pending}>{nextLabel}</NextButton>
+                </div>
+                <RangeChart
+                  title={spotTitle(hand.spot)}
+                  actions={hand.spot.actions.map((a) => ({ id: a.id, label: actionLabel(a, hand.spot), kind: a.kind }))}
+                  chart={result.chart}
+                  heroClass={hand.handClass}
+                  chosenId={result.actionId}
+                />
+                <p className="text-center text-xs text-muted">
+                  {handClassOf(hand.cards[0], hand.cards[1])} · {hand.spot.id}
+                </p>
+              </>
+            )}
+
+            {error && <p className="text-sm text-grade-blunder">Error: {error}</p>}
+          </>
+        }
+        mobileBar={result ? <NextButton onClick={next} disabled={pending}>{nextLabel}</NextButton> : undefined}
+      />
     </div>
   );
 }

@@ -14,8 +14,11 @@ const AGGRESSIVE = ["#f2994a", "#e2504b", "#b8323a", "#7f1d2d"];
 
 /** Colour per action, in menu order (bets/raises are listed smallest first). */
 export function actionColors(actions: readonly ChartAction[]): string[] {
+  // A single raise size uses the same red as the buttons; several sizes get shades.
+  const aggressive = actions.filter((a) => !PASSIVE[a.kind]).length;
   let k = 0;
-  return actions.map((a) => PASSIVE[a.kind] ?? AGGRESSIVE[Math.min(k++, AGGRESSIVE.length - 1)]!);
+  return actions.map((a) =>
+    PASSIVE[a.kind] ?? (aggressive === 1 ? "#e2504b" : AGGRESSIVE[Math.min(k++, AGGRESSIVE.length - 1)]!));
 }
 
 /**

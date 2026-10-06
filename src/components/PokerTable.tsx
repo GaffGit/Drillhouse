@@ -149,7 +149,7 @@ export function PokerTable({ spot, cards, heroAction }: {
   const placed = SLOTS.map((slot, k) => ({ slot, seat: seats[(heroIdx + k) % seats.length]! }));
 
   return (
-    <div className="relative mx-auto my-6 aspect-[16/10] w-full max-w-3xl sm:aspect-[2/1]">
+    <div className="relative mx-auto my-3 aspect-[16/10] w-full max-w-3xl sm:aspect-[2/1]">
       <TableSurface className="absolute inset-[9%]" />
 
       <div className="absolute left-1/2 top-[35%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/45 px-3 py-1 text-sm shadow-inner shadow-black/60 ring-1 ring-white/10">

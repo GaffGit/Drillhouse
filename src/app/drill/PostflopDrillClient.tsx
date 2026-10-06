@@ -8,6 +8,7 @@ import { fmtBb } from "@/components/format";
 import { ChipStack } from "@/components/ChipStack";
 import { DealerButton } from "@/components/DealerButton";
 import { PlayingCard } from "@/components/PlayingCard";
+import { DrillLayout, NextButton } from "@/components/DrillLayout";
 import { RangeChart } from "@/components/RangeChart";
 import { TableSurface } from "@/components/TableSurface";
 import { CHIPS_PER_BB } from "@/poker/postflop";
@@ -211,105 +212,113 @@ export function PostflopDrillClient({ label, initialAnswers, initial }: Props) {
     return { label: result.rows.find((r) => r.id === id)!.label, delta: after - before, bet: after, folded: id === "f" };
   })() : undefined;
 
+  const continueLabel = result ? "Continue" : shown.end?.sessionDone ? "See summary" : "Next hand";
+  const showNext = Boolean(result || shown.end);
+
   return (
-    <div>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div>
-          <h1 className="text-lg font-semibold">
-            {shown.potLabel} · <span className="capitalize">{shown.street}</span>
-            <span className="ml-2 text-sm font-normal text-muted">you are {shown.heroPosition} ({shown.heroIsIP ? "in position" : "out of position"})</span>
-          </h1>
-          <p className="text-sm text-muted">{shown.texture}{shown.decision ? ` · ${shown.decision.situation}` : ""}</p>
-        </div>
-        <div className="text-right font-mono text-xs text-muted">
-          <div>{label}</div>
-          <div>Hand <span className="text-text">{shown.handNo}</span> / {shown.handCount}</div>
-          <div>{answers.length} decisions · {Math.round(summary.accuracy * 100)}% correct · {fmtBb(summary.totalEvLoss)}bb lost</div>
-        </div>
-      </div>
-
-      <div className="relative mx-auto my-6 flex max-w-3xl flex-col items-center gap-4 px-6 py-8">
-        <TableSurface className="absolute inset-0" round="rounded-[64px]" />
-        {/* Dealer button, always on the felt: beside the player on the button, or off to the side
-            when the button folded preflop (CO vs BB, SB vs BB). */}
-        <DealerButton
-          className={`absolute z-10 ${
-            shown.villainPosition === "BTN" ? "left-[calc(50%+5.5rem)] top-[22%]"
-              : shown.heroPosition === "BTN" ? "left-[calc(50%+5.5rem)] top-[78%]"
-                : "left-[8%] top-1/2"
-          } -translate-y-1/2`}
-        />
-        <div className="relative z-10 flex flex-col items-center gap-4">
-          <Seat name={shown.villainPosition} stack={t.stacksBb[1]} bet={t.streetBetsBb[1]}
-            cards={shown.end?.villainCards ?? shown.heroCards} hidden={!shown.end}
-            action={lastAction && lastAction.who !== "You" ? lastAction : undefined}
-            dealKey={shown.handNo} chipFrom="above" />
-          <Board view={shown} potBb={t.potBb + (heroMove?.delta ?? 0)} />
-          <Seat name={`${shown.heroPosition} (you)`} stack={t.stacksBb[0] - (heroMove?.delta ?? 0)} bet={heroMove?.bet ?? t.streetBetsBb[0]}
-            cards={shown.heroCards} hidden={false} hero dim={heroMove?.folded}
-            action={heroMove ? { label: heroMove.label, key: `hero-${answers.length}` } : lastAction?.who === "You" ? lastAction : undefined}
-            dealKey={shown.handNo} chipFrom="below" />
-        </div>
-      </div>
-
-      <div className={`mx-auto space-y-4 ${result ? "max-w-5xl" : "max-w-2xl"}`}>
-        <ActionLog view={shown} />
-
-        {shown.decision && !result && (
-          <div className="flex flex-wrap justify-center gap-3">
-            {shown.decision.actions.map((a, i) => (
-              <button
-                key={a.id}
-                onClick={() => answer(a.id)}
-                disabled={pending}
-                className={`${KIND_STYLE[a.kind]?.button} min-w-28 rounded-md px-4 py-3 font-semibold text-white disabled:opacity-50`}
-              >
-                {a.label}
-                <span className="ml-2 text-xs font-normal opacity-70">{i + 1}</span>
-              </button>
-            ))}
+    <DrillLayout
+      left={
+        <>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <h1 className="text-lg font-semibold">
+                {shown.potLabel} · <span className="capitalize">{shown.street}</span>
+                <span className="ml-2 text-sm font-normal text-muted">you are {shown.heroPosition} ({shown.heroIsIP ? "in position" : "out of position"})</span>
+              </h1>
+              <p className="text-sm text-muted">{shown.texture}{shown.decision ? ` · ${shown.decision.situation}` : ""}</p>
+            </div>
+            <div className="text-right font-mono text-xs text-muted">
+              <div>{label}</div>
+              <div>Hand <span className="text-text">{shown.handNo}</span> / {shown.handCount}</div>
+              <div>{answers.length} decisions · {Math.round(summary.accuracy * 100)}% correct · {fmtBb(summary.totalEvLoss)}bb lost</div>
+            </div>
           </div>
-        )}
 
-        {result && (
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-            <div className="space-y-4">
-              <GradedResult result={result} rows={result.rows} />
-              <div className="flex justify-end">
-                <button onClick={next} className="rounded-md bg-accent px-5 py-2.5 font-semibold text-ink hover:brightness-110">
-                  Continue <span className="ml-1 text-xs font-normal opacity-70">Enter</span>
-                </button>
+          <div className="relative mx-auto my-3 flex max-w-3xl flex-col items-center gap-3 px-6 py-6">
+            <TableSurface className="absolute inset-0" round="rounded-[64px]" />
+            {/* Dealer button, always on the felt: beside the player on the button, or off to the side
+                when the button folded preflop (CO vs BB, SB vs BB). */}
+            <DealerButton
+              className={`absolute z-10 ${
+                shown.villainPosition === "BTN" ? "left-[calc(50%+5.5rem)] top-[22%]"
+                  : shown.heroPosition === "BTN" ? "left-[calc(50%+5.5rem)] top-[78%]"
+                    : "left-[8%] top-1/2"
+              } -translate-y-1/2`}
+            />
+            <div className="relative z-10 flex flex-col items-center gap-3">
+              <Seat name={shown.villainPosition} stack={t.stacksBb[1]} bet={t.streetBetsBb[1]}
+                cards={shown.end?.villainCards ?? shown.heroCards} hidden={!shown.end}
+                action={lastAction && lastAction.who !== "You" ? lastAction : undefined}
+                dealKey={shown.handNo} chipFrom="above" />
+              <Board view={shown} potBb={t.potBb + (heroMove?.delta ?? 0)} />
+              <Seat name={`${shown.heroPosition} (you)`} stack={t.stacksBb[0] - (heroMove?.delta ?? 0)} bet={heroMove?.bet ?? t.streetBetsBb[0]}
+                cards={shown.heroCards} hidden={false} hero dim={heroMove?.folded}
+                action={heroMove ? { label: heroMove.label, key: `hero-${answers.length}` } : lastAction?.who === "You" ? lastAction : undefined}
+                dealKey={shown.handNo} chipFrom="below" />
+            </div>
+          </div>
+
+          <ActionLog view={shown} />
+        </>
+      }
+      panel={
+        <>
+          {shown.decision && !result && (
+            <div className="rounded-xl border border-line bg-panel p-3">
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Your move</div>
+              <div className="flex flex-col gap-2">
+                {shown.decision.actions.map((a, i) => (
+                  <button
+                    key={a.id}
+                    onClick={() => answer(a.id)}
+                    disabled={pending}
+                    className={`${KIND_STYLE[a.kind]?.button} flex items-center justify-between rounded-md px-4 py-3 font-semibold text-white disabled:opacity-50`}
+                  >
+                    {a.label}
+                    <span className="rounded bg-black/25 px-1.5 text-xs font-normal">{i + 1}</span>
+                  </button>
+                ))}
               </div>
             </div>
-            <RangeChart
-              title={`${shown.potLabel} · ${shown.street}${shown.decision ? ` · ${shown.decision.situation}` : ""} (${shown.heroPosition})`}
-              actions={result.rows.map((r) => ({ id: r.id, label: r.label, kind: r.kind }))}
-              chart={result.chart}
-              heroClass={result.heroClass}
-              chosenId={result.actionId}
-            />
-          </div>
-        )}
+          )}
 
-        {!result && shown.end && (
-          <div className="rounded-xl border border-line bg-panel p-4">
-            <div className="text-lg font-semibold">{shown.end.text}</div>
-            {shown.end.heroHand && (
-              <p className="mt-1 text-sm text-muted">
-                You: <span className="text-text">{shown.end.heroHand}</span> · {shown.villainPosition}:{" "}
-                <span className="text-text">{shown.end.villainHand}</span>
-              </p>
-            )}
-            <div className="mt-3 flex justify-end">
-              <button onClick={next} disabled={pending} className="rounded-md bg-accent px-5 py-2.5 font-semibold text-ink hover:brightness-110 disabled:opacity-50">
-                {shown.end.sessionDone ? "See summary" : "Next hand"} <span className="ml-1 text-xs font-normal opacity-70">Enter</span>
-              </button>
-            </div>
-          </div>
-        )}
+          {result && (
+            <>
+              <GradedResult result={result} rows={result.rows} compact />
+              <div className="hidden md:block">
+                <NextButton onClick={next}>{continueLabel}</NextButton>
+              </div>
+              <RangeChart
+                title={`${shown.potLabel} · ${shown.street}${shown.decision ? ` · ${shown.decision.situation}` : ""} (${shown.heroPosition})`}
+                actions={result.rows.map((r) => ({ id: r.id, label: r.label, kind: r.kind }))}
+                chart={result.chart}
+                heroClass={result.heroClass}
+                chosenId={result.actionId}
+              />
+            </>
+          )}
 
-        {error && <p className="text-sm text-grade-blunder">Error: {error}</p>}
-      </div>
-    </div>
+          {!result && shown.end && (
+            <>
+              <div className="dh-pop rounded-xl border border-line bg-panel p-4">
+                <div className="text-lg font-semibold">{shown.end.text}</div>
+                {shown.end.heroHand && (
+                  <p className="mt-1 text-sm text-muted">
+                    You: <span className="text-text">{shown.end.heroHand}</span> · {shown.villainPosition}:{" "}
+                    <span className="text-text">{shown.end.villainHand}</span>
+                  </p>
+                )}
+              </div>
+              <div className="hidden md:block">
+                <NextButton onClick={next} disabled={pending}>{continueLabel}</NextButton>
+              </div>
+            </>
+          )}
+
+          {error && <p className="text-sm text-grade-blunder">Error: {error}</p>}
+        </>
+      }
+      mobileBar={showNext ? <NextButton onClick={next} disabled={pending}>{continueLabel}</NextButton> : undefined}
+    />
   );
 }

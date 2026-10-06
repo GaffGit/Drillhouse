@@ -32,7 +32,12 @@ export interface ResultRow {
 }
 
 /** Grade banner plus the GTO frequency / EV table, shared by the preflop and postflop drills. */
-export function GradedResult({ result, rows }: { result: GradeResult & { actionId: string }; rows: ResultRow[] }) {
+export function GradedResult({ result, rows, compact = false }: {
+  result: GradeResult & { actionId: string };
+  rows: ResultRow[];
+  /** Tighter spacing for the side panel. */
+  compact?: boolean;
+}) {
   const g = GRADE_STYLE[result.grade];
   const f = FRAME[result.grade];
   const chosen = rows.find((r) => r.id === result.actionId)!;
@@ -43,22 +48,25 @@ export function GradedResult({ result, rows }: { result: GradeResult & { actionI
   let message: string;
   if (!wrong) {
     message = isMain ? "That's GTO's main play here." : `GTO mixes this in: it plays it ${fmtPct(result.chosenFreq)} of the time.`;
-  } else if (result.chosenFreq > 0 && result.evLoss <= 0.05) {
-    message = `GTO plays this only ${fmtPct(result.chosenFreq)} of the time.`;
+  } else if (result.evLoss <= 0.05) {
+    // Wrong only because GTO (almost) never does it; the EV cost itself is negligible.
+    message = result.chosenFreq >= 0.005
+      ? `GTO plays this only ${fmtPct(result.chosenFreq)} of the time. EV is about the same, but it's not the standard play.`
+      : "GTO never plays this here. EV is about the same, but it's not the standard play.";
   } else {
     message = `You lost ${fmtBb(result.evLoss, 2)}bb compared with the best play.`;
   }
 
   return (
     // key on the action restarts the entrance animation for every answer
-    <div key={result.actionId} className={`${f.anim} rounded-xl border-2 p-4 ${f.box}`}>
+    <div key={result.actionId} className={`${f.anim} rounded-xl border-2 ${compact ? "p-3" : "p-4"} ${f.box}`}>
       <div className="flex items-start gap-3">
-        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xl font-black text-ink ${f.iconBg}`}>
+        <div className={`flex shrink-0 items-center justify-center rounded-full font-black text-ink ${compact ? "h-8 w-8 text-lg" : "h-10 w-10 text-xl"} ${f.iconBg}`}>
           {f.icon}
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-            <div className={`text-2xl font-bold ${g.text}`}>{g.label}</div>
+            <div className={`${compact ? "text-xl" : "text-2xl"} font-bold ${g.text}`}>{g.label}</div>
             <div className="text-sm text-muted">
               You chose <span className="font-semibold text-text">{chosen.label}</span>
               {" · "}EV loss <span className="font-mono text-text">{fmtBb(result.evLoss, 3)}bb</span>
@@ -74,11 +82,11 @@ export function GradedResult({ result, rows }: { result: GradeResult & { actionI
         </div>
       </div>
 
-      <table className="mt-4 w-full text-sm">
+      <table className={`w-full ${compact ? "mt-2 text-xs" : "mt-4 text-sm"}`}>
         <thead className="text-left text-xs uppercase tracking-wide text-muted">
           <tr>
             <th className="pb-2 font-medium">Action</th>
-            <th className="w-1/2 pb-2 font-medium">GTO frequency</th>
+            <th className={`${compact ? "w-[38%]" : "w-1/2"} pb-2 font-medium`}>GTO freq.</th>
             <th className="pb-2 text-right font-medium">EV (bb)</th>
           </tr>
         </thead>
@@ -101,10 +109,10 @@ export function GradedResult({ result, rows }: { result: GradeResult & { actionI
                     <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-ink">
                       <div className={`h-full ${BAR[r.kind] ?? "bg-act-raise"}`} style={{ width: fmtPct(r.freq) }} />
                     </div>
-                    <span className="w-10 text-right font-mono text-xs">{fmtPct(r.freq)}</span>
+                    <span className="w-9 shrink-0 text-right font-mono text-xs">{fmtPct(r.freq)}</span>
                   </div>
                 </td>
-                <td className="py-1.5 pr-2 text-right font-mono">{fmtSignedBb(r.ev)}</td>
+                <td className="whitespace-nowrap py-1.5 pl-2 pr-2 text-right font-mono">{fmtSignedBb(r.ev)}</td>
               </tr>
             );
           })}
@@ -115,9 +123,9 @@ export function GradedResult({ result, rows }: { result: GradeResult & { actionI
 }
 
 /** Preflop result: rows from the spot's action menu. */
-export function ResultPanel({ spot, result }: { spot: SpotDef; result: AnswerResult }) {
+export function ResultPanel({ spot, result, compact }: { spot: SpotDef; result: AnswerResult; compact?: boolean }) {
   const rows = spot.actions.map((a) => ({
     id: a.id, label: actionLabel(a, spot), kind: a.kind, freq: result.strategy[a.id]!.freq, ev: result.strategy[a.id]!.ev,
   }));
-  return <GradedResult result={result} rows={rows} />;
+  return <GradedResult result={result} rows={rows} compact={compact} />;
 }

@@ -1,6 +1,6 @@
 import { POSITIONS, isPosition, type Position } from "./positions";
 import { POT_TYPES } from "./postflop";
-import type { SamplingMode } from "./sampling";
+import { FOCUSES, type Focus, type SamplingMode } from "./sampling";
 import { ALL_SPOTS, SPOT_TYPES, type SpotDef, type SpotType } from "./tree";
 
 export const HAND_COUNTS = [10, 25, 50, 100] as const;
@@ -26,6 +26,8 @@ export interface DrillSettings {
   handCount: number;
   /** Preflop: weighted toward close spots, or natural frequency. */
   mode: SamplingMode;
+  /** Preflop leak practice: deal more of the hands where the leak shows up (see sampling). */
+  focus?: Focus;
 }
 
 export const DEFAULT_SETTINGS: DrillSettings = {
@@ -74,6 +76,7 @@ export function settingsFromParams(params: ParamSource): DrillSettings {
     heroSide: oneOf(HERO_SIDES, params.get("side"), DEFAULT_SETTINGS.heroSide),
     handCount: (HAND_COUNTS as readonly number[]).includes(n) ? n : DEFAULT_SETTINGS.handCount,
     mode: mode === "uniform" || mode === "weighted" ? mode : DEFAULT_SETTINGS.mode,
+    ...(FOCUSES.includes(params.get("focus") as Focus) ? { focus: params.get("focus") as Focus } : {}),
   };
 }
 
@@ -86,5 +89,6 @@ export function settingsToParams(s: DrillSettings): URLSearchParams {
     side: s.heroSide,
     n: String(s.handCount),
     mode: s.mode,
+    ...(s.focus ? { focus: s.focus } : {}),
   });
 }

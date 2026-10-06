@@ -2,7 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { settingsFromParams } from "@/poker/drillSettings";
+import { summarizeLeaks } from "@/poker/leaks";
 import { summarizeSession } from "@/poker/session";
+import { LeakList } from "@/components/LeakList";
 import { getDb } from "@/db/db";
 import { getAnswers, getSession } from "@/db/repo";
 import { getSolutions } from "@/solutions/load";
@@ -59,6 +61,12 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           </Link>
         </div>
       </div>
+
+      {summary.hands > 0 && (
+        <div className="mb-6">
+          <LeakList leaks={summarizeLeaks(answers)} limit={5} title="Leaks this session" />
+        </div>
+      )}
 
       {summary.hands ? (
         <SessionSummaryView

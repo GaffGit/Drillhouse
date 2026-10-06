@@ -13,6 +13,13 @@ import { SPOT_TYPES, SPOT_TYPE_LABELS } from "@/poker/tree";
 
 const STORAGE_KEY = "drillhouse.settings";
 
+const FOCUS_TEXT: Record<string, string> = {
+  continue: "hands GTO continues with",
+  fold: "hands GTO folds",
+  raise: "hands GTO raises",
+  call: "hands GTO calls",
+};
+
 function toggle<T>(list: readonly T[], item: T, all: readonly T[]): T[] {
   const set = new Set(list);
   if (set.has(item)) set.delete(item);
@@ -166,6 +173,17 @@ export function SettingsForm({ initial, postflopFlops }: {
           </Chip>
         ))}
       </Field>
+
+      {!postflop && s.focus && (
+        <div className="flex items-center justify-between rounded-md border border-accent/40 bg-accent/10 px-3 py-2 text-sm">
+          <span>
+            Leak practice: dealing mostly <span className="font-semibold">{FOCUS_TEXT[s.focus]}</span>
+          </span>
+          <button type="button" onClick={() => setS({ ...s, focus: undefined })} className="text-xs text-muted hover:text-text">
+            Remove
+          </button>
+        </div>
+      )}
 
       {!postflop && <Field label="Dealing">
         {(

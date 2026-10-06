@@ -40,17 +40,41 @@ export function pickWeighted(weights: readonly number[], rng: Rng): number {
   throw new Error("unreachable");
 }
 
-/** Sampling weight of every hand class: range reach x combos x (closeness if weighted). */
-export function handWeights(solution: Solution, mode: SamplingMode): number[] {
+/**
+ * Practice focus: deal more of the hands where a leak shows up. "continue" = hands GTO calls or
+ * raises (for overfolding), "fold" = hands GTO folds (for calling/raising too wide), "raise" /
+ * "call" = hands GTO raises / calls.
+ */
+export const FOCUSES = ["continue", "fold", "raise", "call"] as const;
+export type Focus = (typeof FOCUSES)[number];
+
+/** Share of a hand's strategy that matches the focus. */
+export function focusShare(strategy: HandStrategy, focus: Focus): number {
+  let share = 0;
+  for (const [id, r] of Object.entries(strategy)) {
+    const kind = id === "fold" ? "fold" : id === "call" ? "call" : "raise";
+    if (focus === "continue" ? kind !== "fold" : kind === focus) share += r.freq;
+  }
+  return share;
+}
+
+/** Floor so a focused session still sees some other hands (and never runs dry). */
+const FOCUS_FLOOR = 0.1;
+
+/** Sampling weight of every hand class: range reach x combos x (closeness if weighted) x focus. */
+export function handWeights(solution: Solution, mode: SamplingMode, focus?: Focus): number[] {
   return ALL_HAND_CLASSES.map((cls) => {
     const base = (solution.range[cls] ?? 0) * comboCount(cls);
     if (base === 0) return 0;
-    return mode === "weighted" ? base * closenessWeight(solution.hands[cls]!) : base;
+    const strat = solution.hands[cls]!;
+    const close = mode === "weighted" ? closenessWeight(strat) : 1;
+    const f = focus ? FOCUS_FLOOR + focusShare(strat, focus) : 1;
+    return base * close * f;
   });
 }
 
-export function sampleHandClass(solution: Solution, mode: SamplingMode, rng: Rng): HandClass {
-  return ALL_HAND_CLASSES[pickWeighted(handWeights(solution, mode), rng)]!;
+export function sampleHandClass(solution: Solution, mode: SamplingMode, rng: Rng, focus?: Focus): HandClass {
+  return ALL_HAND_CLASSES[pickWeighted(handWeights(solution, mode, focus), rng)]!;
 }
 
 export interface DealtSpot {
@@ -60,9 +84,9 @@ export interface DealtSpot {
 }
 
 /** Uniform spot, then a weighted hand class, then concrete cards for it. */
-export function dealSpot(solutions: readonly Solution[], mode: SamplingMode, rng: Rng): DealtSpot {
+export function dealSpot(solutions: readonly Solution[], mode: SamplingMode, rng: Rng, focus?: Focus): DealtSpot {
   if (!solutions.length) throw new Error("No spots enabled");
   const solution = solutions[randInt(solutions.length, rng)]!;
-  const handClass = sampleHandClass(solution, mode, rng);
+  const handClass = sampleHandClass(solution, mode, rng, focus);
   return { spotId: solution.spot.id, handClass, cards: dealCombo(handClass, rng) };
 }

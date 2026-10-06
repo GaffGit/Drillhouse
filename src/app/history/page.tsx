@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { connection } from "next/server";
+import { summarizeLeaks } from "@/poker/leaks";
 import { summarizeSession } from "@/poker/session";
+import { LeakList } from "@/components/LeakList";
 import { getDb } from "@/db/db";
 import { allAnswers, listSessions, recentMistakes } from "@/db/repo";
 import { fmtBb } from "@/components/format";
@@ -30,7 +32,9 @@ export default async function HistoryPage() {
   }
 
   // All-time stats are computed in JS from every answer: fine for a single user's history.
-  const allTime = summarizeSession(allAnswers(db));
+  const everything = allAnswers(db);
+  const allTime = summarizeSession(everything);
+  const leaks = summarizeLeaks(everything);
   const mistakes = recentMistakes(db, RECENT_MISTAKES);
   const replayable = mistakes.filter((m) => !m.detail).length;
 
@@ -43,6 +47,7 @@ export default async function HistoryPage() {
 
       <StatTiles summary={allTime} />
       <GradeBar summary={allTime} />
+      <LeakList leaks={leaks} title="Your leaks (all time)" />
       <WeakSpots spots={allTime.bySpot} limit={10} title="Weakest spots (all time)" />
 
       <section>

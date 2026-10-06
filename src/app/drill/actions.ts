@@ -84,7 +84,7 @@ export async function dealHand(sessionId: number): Promise<DealtHand> {
   const settings = settingsFromParams(new URLSearchParams(session.settings));
   const solutions = [...getSolutions().values()].filter((s) => spotMatches(s.spot, settings));
   if (!solutions.length) throw new Error("No spots match these settings");
-  const dealt = dealSpot(solutions, settings.mode, defaultRng);
+  const dealt = dealSpot(solutions, settings.mode, defaultRng, settings.focus);
   const sol = getSolution(dealt.spotId);
   return { spot: sol.spot, handClass: dealt.handClass, cards: dealt.cards, placeholder: sol.meta.placeholder };
 }

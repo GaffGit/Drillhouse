@@ -18,6 +18,13 @@ export function describeSpot(spot: SpotDef): string {
   }
 }
 
+const FOCUS_LABELS: Record<string, string> = {
+  continue: "hands GTO continues with",
+  fold: "hands GTO folds",
+  raise: "hands GTO raises",
+  call: "hands GTO calls",
+};
+
 /** Title for any stats spot id, preflop ("CO vs BTN 3-bet") or postflop ("BTN vs BB · flop · ..."). */
 export function anySpotTitle(spotId: string): string {
   return isPostflopSpotId(spotId) ? postflopSpotTitle(spotId) : spotTitle(getSpot(spotId));
@@ -36,7 +43,8 @@ export function describeSettings(s: DrillSettings): string {
   const types = s.spotTypes.length === SPOT_TYPES.length
     ? "All scenarios"
     : s.spotTypes.map((t) => SPOT_TYPE_LABELS[t]).join(", ");
-  return `${pos} · ${types} · ${s.handCount} hands`;
+  const focus = s.focus ? ` · practice: ${FOCUS_LABELS[s.focus]}` : "";
+  return `${pos} · ${types} · ${s.handCount} hands${focus}`;
 }
 
 /** "BTN · RFI", "BB vs SB open", "CO vs BTN 3-bet". */

@@ -74,6 +74,17 @@ body {
 }
 .dh-chip-in { animation: dh-chip-in 0.45s ease-out both; }
 
+/* A wrong answer shakes the result panel. */
+@keyframes dh-shake {
+  0%, 100% { translate: 0 0; }
+  15% { translate: -8px 0; }
+  30% { translate: 7px 0; }
+  45% { translate: -5px 0; }
+  60% { translate: 4px 0; }
+  75% { translate: -2px 0; }
+}
+.dh-shake { animation: dh-shake 0.5s ease-in-out both; }
+
 /* Soft breathing glow under the table. */
 @keyframes dh-glow {
   0%, 100% { opacity: 0.75; }

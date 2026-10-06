@@ -44,14 +44,35 @@ describe("grading", () => {
       fold: { freq: 0.3, ev: 0 },
       raise: { freq: 0.7, ev: 0.4 },
     };
-    expect(gradeAction(mixed, "fold")).toMatchObject({ grade: "correct", chosenFreq: 0.3 });
+    expect(gradeAction(mixed, "fold")).toMatchObject({ grade: "correct", chosenFreq: 0.3, mainActionId: "raise", mainFreq: 0.7 });
     expect(gradeAction(mixed, "fold").evLoss).toBeCloseTo(0.4);
+    expect(gradeAction({ fold: { freq: 0.15, ev: 0 }, raise: { freq: 0.85, ev: 0 } }, "fold").grade).toBe("correct");
 
     const rare: HandStrategy = {
       fold: { freq: 0.04, ev: 0 },
       raise: { freq: 0.96, ev: 0.4 },
     };
     expect(gradeAction(rare, "fold").grade).toBe("mistake");
+  });
+
+  it("a rarely played action is at best an inaccuracy, even with equal EV", () => {
+    // The user's example: check 1%, bet 4bb 80%, bet 9.1bb 20%, all near-equal EV.
+    const s: HandStrategy = {
+      x: { freq: 0.01, ev: 3.98 },
+      b80: { freq: 0.8, ev: 4.0 },
+      b182: { freq: 0.19, ev: 3.99 },
+    };
+    expect(gradeAction(s, "x")).toMatchObject({ grade: "inaccuracy", mainActionId: "b80" });
+    expect(gradeAction(s, "b80").grade).toBe("correct");
+    expect(gradeAction(s, "b182").grade).toBe("correct"); // 19% is a real mix
+    // Rare and costly stays as bad as its EV loss says.
+    expect(gradeAction({ x: { freq: 0.01, ev: 2 }, b: { freq: 0.99, ev: 4 } }, "x").grade).toBe("blunder");
+  });
+
+  it("the most frequent action is correct even if its EV is a hair lower (solver noise)", () => {
+    const s: HandStrategy = { call: { freq: 0.9, ev: 1.0 }, raise: { freq: 0.1, ev: 1.2 } };
+    expect(gradeAction(s, "call").grade).toBe("correct");
+    expect(gradeAction(s, "raise").grade).toBe("inaccuracy");
   });
 
   it("respects a custom config", () => {

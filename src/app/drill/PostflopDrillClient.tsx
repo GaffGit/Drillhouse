@@ -4,23 +4,23 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import type { Card } from "@/poker/cards";
 import { summarizeSession, type AnswerRecord } from "@/poker/session";
-import { fmtBb, fmtPct, fmtSignedBb } from "@/components/format";
+import { fmtBb } from "@/components/format";
 import { ChipStack } from "@/components/ChipStack";
 import { DealerButton } from "@/components/DealerButton";
 import { PlayingCard } from "@/components/PlayingCard";
 import { RangeChart } from "@/components/RangeChart";
 import { TableSurface } from "@/components/TableSurface";
 import { CHIPS_PER_BB } from "@/poker/postflop";
-import { GRADE_STYLE } from "@/components/ResultPanel";
+import { GradedResult } from "@/components/ResultPanel";
 import { answerPostflop, nextPostflopHand, type PostflopAnswer, type PostflopView } from "./postflopActions";
 
-const KIND_STYLE: Record<string, { button: string; bar: string }> = {
-  fold: { button: "bg-act-fold/90 hover:bg-act-fold", bar: "bg-act-fold" },
-  check: { button: "bg-act-call/90 hover:bg-act-call", bar: "bg-act-call" },
-  call: { button: "bg-act-call/90 hover:bg-act-call", bar: "bg-act-call" },
-  bet: { button: "bg-act-raise/80 hover:bg-act-raise", bar: "bg-act-raise" },
-  raise: { button: "bg-act-raise/90 hover:bg-act-raise", bar: "bg-act-raise" },
-  allin: { button: "bg-act-raise hover:brightness-110", bar: "bg-act-raise" },
+const KIND_STYLE: Record<string, { button: string }> = {
+  fold: { button: "bg-act-fold/90 hover:bg-act-fold" },
+  check: { button: "bg-act-call/90 hover:bg-act-call" },
+  call: { button: "bg-act-call/90 hover:bg-act-call" },
+  bet: { button: "bg-act-raise/80 hover:bg-act-raise" },
+  raise: { button: "bg-act-raise/90 hover:bg-act-raise" },
+  allin: { button: "bg-act-raise hover:brightness-110" },
 };
 
 function CardBack() {
@@ -121,51 +121,6 @@ function ActionLog({ view }: { view: PostflopView }) {
           ))}
         </div>
       ))}
-    </div>
-  );
-}
-
-function Result({ res }: { res: PostflopAnswer }) {
-  const g = GRADE_STYLE[res.grade];
-  const chosen = res.rows.find((r) => r.id === res.actionId)!;
-  return (
-    <div className="rounded-xl border border-line bg-panel p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div className={`text-2xl font-bold ${g.text}`}>{g.label}</div>
-        <div className="text-sm text-muted">
-          You chose <span className="text-text">{chosen.label}</span>
-          {" · "}EV loss <span className="font-mono text-text">{fmtBb(res.evLoss, 3)}bb</span>
-        </div>
-      </div>
-      <table className="mt-4 w-full text-sm">
-        <thead className="text-left text-xs uppercase tracking-wide text-muted">
-          <tr>
-            <th className="pb-2 font-medium">Action</th>
-            <th className="w-1/2 pb-2 font-medium">GTO frequency</th>
-            <th className="pb-2 text-right font-medium">EV (bb)</th>
-          </tr>
-        </thead>
-        <tbody>
-          {res.rows.map((r) => (
-            <tr key={r.id} className={r.id === res.actionId ? "bg-panel-2" : ""}>
-              <td className="py-1.5 pl-2">
-                {r.label}
-                {r.id === res.actionId && <span className="ml-2 text-xs text-accent">you</span>}
-                {r.id === res.bestActionId && <span className="ml-2 text-xs text-grade-correct">best</span>}
-              </td>
-              <td className="py-1.5">
-                <div className="flex items-center gap-2">
-                  <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-ink">
-                    <div className={`h-full ${KIND_STYLE[r.kind]?.bar}`} style={{ width: fmtPct(r.freq) }} />
-                  </div>
-                  <span className="w-10 text-right font-mono text-xs">{fmtPct(r.freq)}</span>
-                </div>
-              </td>
-              <td className="py-1.5 pr-2 text-right font-mono">{fmtSignedBb(r.ev)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </div>
   );
 }
@@ -319,7 +274,7 @@ export function PostflopDrillClient({ label, initialAnswers, initial }: Props) {
         {result && (
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
             <div className="space-y-4">
-              <Result res={result} />
+              <GradedResult result={result} rows={result.rows} />
               <div className="flex justify-end">
                 <button onClick={next} className="rounded-md bg-accent px-5 py-2.5 font-semibold text-ink hover:brightness-110">
                   Continue <span className="ml-1 text-xs font-normal opacity-70">Enter</span>

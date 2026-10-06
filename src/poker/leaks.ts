@@ -1,6 +1,6 @@
 import { rankIndex, rankOf, type Card } from "./cards";
 import { evaluate } from "./evaluator";
-import { mainAction } from "./grading";
+import { bestAction } from "./grading";
 import type { HandStrategy } from "./solution";
 import type { AnswerRecord } from "./session";
 import { SPOT_TYPE_LABELS, getSpot, type SpotType } from "./tree";
@@ -73,10 +73,11 @@ export interface Leak {
   context: string;
 }
 
-/** Classify a graded decision. Correct answers (and ones matching GTO's move type) have no leak. */
+/** Classify a graded decision against the best-EV move. Correct answers (or same move type) have no leak. */
 export function classifyLeak(a: AnswerRecord, strategy: HandStrategy): Leak | undefined {
   if (a.grade === "correct") return undefined;
-  const main = mainAction(strategy).id;
+  // "Right" move = the highest-EV action (same rule as grading).
+  const main = bestAction(strategy).id;
   const you = moveOf(a.actionId);
   const gto = moveOf(main);
   const post = Boolean(a.detail) || isPostflopSpotId(a.spotId);

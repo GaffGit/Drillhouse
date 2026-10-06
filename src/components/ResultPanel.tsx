@@ -41,21 +41,15 @@ export function GradedResult({ result, rows, compact = false }: {
   const g = GRADE_STYLE[result.grade];
   const f = FRAME[result.grade];
   const chosen = rows.find((r) => r.id === result.actionId)!;
+  const best = rows.find((r) => r.id === result.bestActionId)!;
   const main = rows.find((r) => r.id === result.mainActionId)!;
-  const isMain = result.actionId === result.mainActionId;
   const wrong = result.grade !== "correct";
+  // The highest-EV play decides the grade; GTO's most frequent play is extra information.
+  const mainDiffers = result.mainActionId !== result.bestActionId;
 
-  let message: string;
-  if (!wrong) {
-    message = isMain ? "That's GTO's main play here." : `GTO mixes this in: it plays it ${fmtPct(result.chosenFreq)} of the time.`;
-  } else if (result.evLoss <= 0.05) {
-    // Wrong only because GTO (almost) never does it; the EV cost itself is negligible.
-    message = result.chosenFreq >= 0.005
-      ? `GTO plays this only ${fmtPct(result.chosenFreq)} of the time. EV is about the same, but it's not the standard play.`
-      : "GTO never plays this here. EV is about the same, but it's not the standard play.";
-  } else {
-    message = `You lost ${fmtBb(result.evLoss, 2)}bb compared with the best play.`;
-  }
+  const message = !wrong
+    ? "That's the highest-EV play."
+    : `You lost ${fmtBb(result.evLoss, 2)}bb compared with the best play.`;
 
   return (
     // key on the action restarts the entrance animation for every answer
@@ -73,10 +67,15 @@ export function GradedResult({ result, rows, compact = false }: {
             </div>
           </div>
           <p className="mt-1 text-sm">{message}</p>
-          {!isMain && (
+          {wrong && (
             <p className="mt-1 text-sm">
-              GTO main play: <span className="font-semibold text-grade-correct">{main.label}</span>{" "}
-              <span className="font-mono text-muted">({fmtPct(result.mainFreq)})</span>
+              Best play: <span className="font-semibold text-grade-correct">{best.label}</span>{" "}
+              <span className="font-mono text-muted">(EV {fmtSignedBb(best.ev)}bb)</span>
+            </p>
+          )}
+          {mainDiffers && (
+            <p className="mt-1 text-xs text-muted">
+              GTO plays <span className="text-text">{main.label}</span> most often ({fmtPct(result.mainFreq)}), but its EV is lower.
             </p>
           )}
         </div>
@@ -93,16 +92,16 @@ export function GradedResult({ result, rows, compact = false }: {
         <tbody>
           {rows.map((r) => {
             const isChosen = r.id === result.actionId;
-            const isMainRow = r.id === result.mainActionId;
+            const isBestRow = r.id === result.bestActionId;
             const rowTint = isChosen ? (wrong ? "bg-grade-blunder/15 ring-1 ring-inset ring-grade-blunder/50" : "bg-grade-correct/15 ring-1 ring-inset ring-grade-correct/50")
-              : isMainRow && wrong ? "bg-grade-correct/10" : "";
+              : isBestRow && wrong ? "bg-grade-correct/10" : "";
             return (
               <tr key={r.id} className={rowTint}>
                 <td className="py-1.5 pl-2">
                   {r.label}
                   {isChosen && <span className={`ml-2 text-xs font-semibold ${wrong ? "text-grade-blunder" : "text-grade-correct"}`}>you</span>}
-                  {isMainRow && <span className="ml-2 text-xs font-semibold text-grade-correct">GTO</span>}
-                  {r.id === result.bestActionId && !isMainRow && <span className="ml-2 text-xs text-muted">best EV</span>}
+                  {isBestRow && <span className="ml-2 text-xs font-semibold text-grade-correct">best</span>}
+                  {r.id === result.mainActionId && mainDiffers && <span className="ml-2 text-xs text-muted">GTO most</span>}
                 </td>
                 <td className="py-1.5">
                   <div className="flex items-center gap-2">

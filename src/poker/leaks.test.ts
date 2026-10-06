@@ -8,8 +8,9 @@ import { validateSolution } from "./solution";
 import { makeSolutionFile } from "./testFixtures";
 import { ALL_HAND_CLASSES } from "./handClass";
 
+/** Frequencies; the most frequent action is also given the highest EV (EV = frequency). */
 const strat = (pairs: Record<string, number>): HandStrategy =>
-  Object.fromEntries(Object.entries(pairs).map(([id, freq]) => [id, { freq, ev: 0 }]));
+  Object.fromEntries(Object.entries(pairs).map(([id, freq]) => [id, { freq, ev: freq }]));
 
 const pre = (spotId: string, actionId: string, grade: Grade = "mistake"): AnswerRecord => ({
   spotId, handClass: "AJo", cards: ["Ah", "Jd"], actionId, bestActionId: "", grade, evLoss: 0.5,

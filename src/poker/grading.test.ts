@@ -25,8 +25,9 @@ describe("grading: the highest-EV action is correct", () => {
     expect(gradeFromLoss(g.inaccuracyMaxLoss + 0.001)).toBe("mistake");
     expect(gradeFromLoss(g.mistakeMaxLoss)).toBe("mistake");
     expect(gradeFromLoss(g.mistakeMaxLoss + 0.001)).toBe("blunder");
-    expect(gradeAction(pureRaise, "call")).toMatchObject({ grade: "mistake", evLoss: 1 });
-    expect(gradeAction(pureRaise, "fold")).toMatchObject({ grade: "blunder", evLoss: 2 });
+    const mixed: HandStrategy = { fold: { freq: 0.2, ev: 0 }, call: { freq: 0.3, ev: 1.0 }, raise: { freq: 0.5, ev: 2.0 } };
+    expect(gradeAction(mixed, "call")).toMatchObject({ grade: "mistake", evLoss: 1 });
+    expect(gradeAction(mixed, "fold")).toMatchObject({ grade: "blunder", evLoss: 2 });
   });
 
   it("frequency doesn't matter: a frequent but lower-EV play is not correct", () => {
@@ -36,7 +37,7 @@ describe("grading: the highest-EV action is correct", () => {
     // The user's example: a 1% check with slightly lower EV than the 80% bet.
     const ex: HandStrategy = { x: { freq: 0.01, ev: 3.9 }, b80: { freq: 0.8, ev: 4.0 }, b182: { freq: 0.19, ev: 3.95 } };
     expect(gradeAction(ex, "b80").grade).toBe("correct");
-    expect(gradeAction(ex, "x").grade).toBe("inaccuracy");
+    expect(gradeAction(ex, "x").grade).toBe("blunder"); // 1%: under 10%
   });
 
   it("near-ties within rounding count as best", () => {
@@ -45,18 +46,23 @@ describe("grading: the highest-EV action is correct", () => {
     expect(gradeAction({ call: { freq: 0.5, ev: 1.02 }, raise: { freq: 0.5, ev: 1.0 } }, "raise").grade).toBe("inaccuracy");
   });
 
-  it("an action GTO never plays (0%) is never correct", () => {
-    // The user's example: a 0% action with an EV tied with (or above) the played one.
+  it("an action GTO plays under 10% is a blunder and never the correct move", () => {
+    // 0% with an EV tied with the played action.
     const tie: HandStrategy = { fold: { freq: 0, ev: 0 }, call: { freq: 0, ev: -0.1 }, check: { freq: 1, ev: -0.1 } };
-    expect(gradeAction(tie, "call")).toMatchObject({ grade: "inaccuracy", bestActionId: "check" });
+    expect(gradeAction(tie, "call")).toMatchObject({ grade: "blunder", evLoss: 0, bestActionId: "check" });
     expect(gradeAction(tie, "check").grade).toBe("correct");
-    // Solver noise: the unplayed action's EV is slightly higher; the played action is still best.
-    const noisy: HandStrategy = { bet: { freq: 0.004, ev: 1.05 }, check: { freq: 0.996, ev: 1.0 } };
+    // A 5% action with clearly higher EV is still not the correct move: the frequent one is.
+    const noisy: HandStrategy = { bet: { freq: 0.05, ev: 1.5 }, check: { freq: 0.95, ev: 1.0 } };
     expect(bestAction(noisy)).toMatchObject({ id: "check", ev: 1.0 });
     expect(gradeAction(noisy, "check")).toMatchObject({ grade: "correct", evLoss: 0 });
-    expect(gradeAction(noisy, "bet")).toMatchObject({ grade: "inaccuracy", evLoss: 0 });
-    // A 1% action is played: it can be best when no much more frequent play is close in EV.
-    expect(gradeAction({ x: { freq: 0.01, ev: 2.5 }, b: { freq: 0.99, ev: 2 } }, "x").grade).toBe("correct");
+    expect(gradeAction(noisy, "bet").grade).toBe("blunder");
+    // Boundary as displayed: 9% is a blunder, 10% (even 9.6% stored) is not.
+    const at = (f: number): HandStrategy => ({ a: { freq: f, ev: 1 }, b: { freq: 1 - f, ev: 1.2 } });
+    expect(gradeAction(at(0.09), "a").grade).toBe("blunder");
+    expect(gradeAction(at(0.096), "a").grade).toBe("inaccuracy");
+    expect(gradeAction(at(0.1), "a").grade).toBe("inaccuracy");
+    // A 12% action with the best EV (no close, much more frequent rival) is correct.
+    expect(gradeAction({ x: { freq: 0.12, ev: 2.5 }, b: { freq: 0.88, ev: 2 } }, "x").grade).toBe("correct");
   });
 
   it("close EVs, far-apart frequencies: the frequent play is correct, the rare one an inaccuracy", () => {

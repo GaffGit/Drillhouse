@@ -47,17 +47,17 @@ export function GradedResult({ result, rows, compact = false }: {
   // The highest-EV play decides the grade; GTO's most frequent play is extra information.
   const mainDiffers = result.mainActionId !== result.bestActionId;
 
-  const neverPlayed = wrong && result.chosenFreq < DEFAULT_GRADING.minPlayedFreq;
+  const rarelyPlayed = wrong && result.chosenFreq < DEFAULT_GRADING.blunderBelowFreq - 1e-9;
   // Frequency tiebreak: about the same EV as the best play, but GTO plays that far more often.
-  const rare = wrong && !neverPlayed && best.ev - chosen.ev <= DEFAULT_GRADING.closeEvBb + 1e-9;
+  const rare = wrong && !rarelyPlayed && best.ev - chosen.ev <= DEFAULT_GRADING.closeEvBb + 1e-9;
   const message = !wrong
     ? result.byFreq
       ? `That's GTO's main play (${fmtPct(best.freq)}); the alternatives are about equal in EV but played much less.`
       : "That's the highest-EV play."
     : rare
       ? `Almost the same EV, but GTO plays ${best.label} much more often (${fmtPct(best.freq)} vs ${fmtPct(chosen.freq)}). A small inaccuracy.`
-      : neverPlayed
-      ? `GTO never plays this here (0%), so it isn't correct${result.evLoss >= 0.005 ? `: you lost ${fmtBb(result.evLoss, 2)}bb compared with the best play` : ""}.`
+      : rarelyPlayed
+      ? `GTO plays this only ${fmtPct(result.chosenFreq)} of the time here (under ${fmtPct(DEFAULT_GRADING.blunderBelowFreq)}), so it counts as a blunder${result.evLoss >= 0.005 ? `; it also loses ${fmtBb(result.evLoss, 2)}bb against the best play` : ""}.`
       : `You lost ${fmtBb(result.evLoss, 2)}bb compared with the best play.`;
 
   return (

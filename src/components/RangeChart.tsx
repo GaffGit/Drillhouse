@@ -24,13 +24,17 @@ export function actionColors(actions: readonly ChartAction[]): string[] {
 /**
  * 13x13 strategy chart: each cell is filled from the bottom by how much of that hand is in range
  * here, split left-to-right by action frequency. The hero's hand is outlined.
+ * Postflop a cell is the average over the class's combos (suits matter there), so the hero's exact
+ * combo can differ from its cell: pass `heroCombo` to show the exact numbers (as in the result table).
  */
-export function RangeChart({ title, actions, chart, heroClass, chosenId }: {
+export function RangeChart({ title, actions, chart, heroClass, chosenId, heroCombo }: {
   title: string;
   actions: ChartAction[];
   chart: Record<string, ChartCell>;
   heroClass: string;
   chosenId: string;
+  /** The hero's exact cards ("K♥Q♦") and their frequencies, in `actions` order. */
+  heroCombo?: { label: string; freqs: number[] };
 }) {
   const colors = actionColors(actions);
 
@@ -47,6 +51,13 @@ export function RangeChart({ title, actions, chart, heroClass, chosenId }: {
 
   const hero = chart[heroClass];
   const chosenIdx = actions.findIndex((a) => a.id === chosenId);
+  // The class average differs from the exact combo by a shown percentage point or more.
+  const classDiffers = Boolean(heroCombo && hero && heroCombo.freqs.some((f, i) => Math.abs(f - hero.freqs[i]!) >= 0.005));
+  const freqLine = (freqs: number[], strong: boolean) => actions.map((a, i) => (
+    <span key={a.id} className={strong && i === chosenIdx ? "font-semibold text-accent" : ""}>
+      {a.label} {fmtPct(freqs[i]!)}{i < actions.length - 1 ? " · " : ""}
+    </span>
+  ));
 
   return (
     <div className="rounded-xl border border-line bg-panel p-3">
@@ -92,6 +103,7 @@ export function RangeChart({ title, actions, chart, heroClass, chosenId }: {
       </div>
 
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+        <span className="text-muted">Whole range:</span>
         {actions.map((a, i) => (
           <span key={a.id} className="flex items-center gap-1">
             <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: colors[i] }} />
@@ -100,14 +112,22 @@ export function RangeChart({ title, actions, chart, heroClass, chosenId }: {
         ))}
       </div>
 
-      {hero && (
+      {heroCombo ? (
+        <div className="mt-2 space-y-0.5 text-xs text-muted">
+          <p>
+            Your hand <span className="font-semibold text-text">{heroCombo.label}</span>: {freqLine(heroCombo.freqs, true)}
+            {chosenIdx >= 0 && <span> (you chose <span className="text-accent">{actions[chosenIdx]!.label}</span>)</span>}
+          </p>
+          {hero && classDiffers && (
+            <p>
+              All {heroClass} combos (the outlined cell): {freqLine(hero.freqs, false)}
+              <span className="block text-[11px] text-muted/80">Cells average every suit combination; your exact suits play differently on this board.</span>
+            </p>
+          )}
+        </div>
+      ) : hero && (
         <p className="mt-2 text-xs text-muted">
-          Your hand <span className="font-semibold text-text">{heroClass}</span>:{" "}
-          {actions.map((a, i) => (
-            <span key={a.id} className={i === chosenIdx ? "font-semibold text-accent" : ""}>
-              {a.label} {fmtPct(hero.freqs[i]!)}{i < actions.length - 1 ? " · " : ""}
-            </span>
-          ))}
+          Your hand <span className="font-semibold text-text">{heroClass}</span>: {freqLine(hero.freqs, true)}
           {chosenIdx >= 0 && <span> (you chose <span className="text-accent">{actions[chosenIdx]!.label}</span>)</span>}
         </p>
       )}

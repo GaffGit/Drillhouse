@@ -14,6 +14,9 @@ import { GradedResult } from "@/components/ResultPanel";
 import { PlayingCard } from "@/components/PlayingCard";
 import { answerPostflop, continuePostflop, nextPostflopHand, type PostflopAnswer, type PostflopView } from "./postflopActions";
 
+const SUIT_SYMBOL: Record<string, string> = { s: "♠", h: "♥", d: "♦", c: "♣" };
+const cardText = (c: string) => `${c[0] === "T" ? "10" : c[0]}${SUIT_SYMBOL[c[1]!]}`;
+
 const KIND_STYLE: Record<string, { button: string }> = {
   fold: { button: "bg-act-fold/90 hover:bg-act-fold" },
   check: { button: "bg-act-call/90 hover:bg-act-call" },
@@ -287,6 +290,7 @@ export function PostflopDrillClient({ label, initialAnswers, initial, answerActi
                 chart={result.chart}
                 heroClass={result.heroClass}
                 chosenId={result.actionId}
+                heroCombo={{ label: shown.heroCards.map(cardText).join(""), freqs: result.rows.map((r) => r.freq) }}
               />
             </>
           )}

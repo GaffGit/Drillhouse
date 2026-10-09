@@ -1,7 +1,7 @@
 import { rankOf, suitOf, type Card, type Suit } from "@/poker/cards";
 
 // Four-colour deck: suits are distinguishable at a glance.
-const SUIT_STYLE: Record<Suit, { symbol: string; color: string }> = {
+export const SUIT_STYLE: Record<Suit, { symbol: string; color: string }> = {
   s: { symbol: "♠", color: "text-slate-900" },
   h: { symbol: "♥", color: "text-red-600" },
   d: { symbol: "♦", color: "text-blue-600" },

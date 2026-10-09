@@ -19,7 +19,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </Link>
             <Link href="/" className="text-sm text-muted hover:text-text">New session</Link>
             <Link href="/history" className="text-sm text-muted hover:text-text">History</Link>
-            <Link href="/equity" className="text-sm text-muted hover:text-text">Equity to call</Link>
+            <Link href="/equity" className="text-sm text-muted hover:text-text">Equity</Link>
             <SoundToggle />
           </nav>
         </header>

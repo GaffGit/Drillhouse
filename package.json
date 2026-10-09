@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "gen:placeholder": "tsx scripts/gen-placeholder.ts",
     "gtopen": "tsx scripts/gtopen.ts",
-    "postflop": "tsx scripts/postflop.ts"
+    "postflop": "tsx scripts/postflop.ts",
+    "card-templates": "tsx scripts/card-templates.ts"
   },
   "dependencies": {
     "next": "^16.3.8",

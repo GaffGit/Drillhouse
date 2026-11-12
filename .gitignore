@@ -6,8 +6,10 @@ next-env.d.ts
 data/app.db*
 .env*
 .DS_Store
-tools/gtopen/work/
-tools/postflop/work/
-tools/postflop/target/
 data/solutions/postflop/
 samples/
+
+# local AI-assistant notes
+CLAUDE.md
+AGENTS.md
+BRIEF.md

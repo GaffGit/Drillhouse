@@ -41,8 +41,3 @@ npm run typecheck
   postflop mode has no data.
 
 Your progress is saved to `data/app.db`, which is created on first run.
-
-## Disclaimer
-
-A personal training tool. It isn't affiliated with GGPoker or any solver vendor, and it isn't meant
-for use during real-money play.

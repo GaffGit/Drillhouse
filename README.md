@@ -10,8 +10,6 @@ action, and it's graded against a solver solution by how much EV it loses.
 - **Full hands and postflop drills**: play hands from preflop through to the river on a 6-max table.
 - **Session stats**: accuracy, EV lost, weakest spots, and a leak list that groups your mistakes into
   patterns so you can replay them.
-- **Equity tools**: a pot-odds / equity-to-call calculator (bounties supported), hand-vs-range equity,
-  and a reader that pulls the cards from a GGPoker screenshot.
 
 ## Tech
 
